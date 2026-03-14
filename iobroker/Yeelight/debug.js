@@ -1,7 +1,17 @@
 require('./mock-iobroker.js');
 
-// Make classes available globally (как в ioBroker)
-global.YeelightNet = require('./YeelightNet.js');
+// --- Утилиты (глобально, как в ioBroker) ---
+const _utils = require('./YeelightUtils.js');
+Object.assign(global, _utils); // clampInt, intToRgb, rgbToInt, normalizeBoolStrict, boolToYeelightPower, coerceValue
+
+const _flow = require('./YeelightFlowParser.js');
+Object.assign(global, _flow);  // parseFlowParams, parseFlowParamsForStartCf
+
+const { buildTxMap } = require('./YeelightCommands.js');
+global.buildTxMap = buildTxMap;
+
+// --- Классы ---
+global.YeelightNet    = require('./YeelightNet.js');
 global.YeelightDevice = require('./YeelightDevice.js');
 
 // --- Выберите файл для отладки ---
@@ -13,3 +23,4 @@ require(DEBUG_SCRIPT);
 
 // Keep process alive
 setInterval(() => { }, 10000);
+

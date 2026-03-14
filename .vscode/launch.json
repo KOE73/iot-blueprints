@@ -10,6 +10,26 @@
             ],
             "program": "${workspaceFolder}/iobroker/Yeelight/debug.js",
             "cwd": "${workspaceFolder}/iobroker/Yeelight"
+        },
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "Yeelight Panel (Web UI)",
+            "skipFiles": [
+                "<node_internals>/**"
+            ],
+            "program": "${workspaceFolder}/iobroker/Yeelight/panel-server.js",
+            "cwd": "${workspaceFolder}/iobroker/Yeelight"
+        },
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "Yeelight Panel (Web UI) Old version",
+            "skipFiles": [
+                "<node_internals>/**"
+            ],
+            "program": "${workspaceFolder}/iobroker/Yeelight/panel-server.js",
+            "cwd": "${workspaceFolder}/iobroker/Yeelight"
         }
     ]
 }
