@@ -17,6 +17,10 @@ function buildTxMap(d, caps = {}) {
     map.ON_NIGHT  = { title: 'ON_NIGHT',  isButton: true, jsMethod: () => d.yeelightOnNight() };
     map.OFF       = { title: 'OFF',       isButton: true, jsMethod: () => d.yeelightOff() };
 
+    if (has('hasToggle'))    map.TOGGLE = { title: 'TOGGLE', isButton: true, jsMethod: () => d.sendYeelight('toggle', []) };
+    if (has('hasDevToggle')) map.DEV_TOGGLE = { title: 'DEV_TOGGLE', isButton: true, jsMethod: () => d.sendYeelight('dev_toggle', []) };
+    if (has('hasDefault'))   map.SET_DEFAULT = { title: 'SET_DEFAULT', isButton: true, jsMethod: () => d.sendYeelight('set_default', []) };
+
     // ─── CT mode ─────────────────────────────────────────────────────────────
     if (has('hasCT')) {
         map.ON_CT = { title: 'ON_CT', isButton: true, jsMethod: () => d.yeelightOnCT() };
@@ -82,10 +86,52 @@ function buildTxMap(d, caps = {}) {
 
     map.name = val => (val ? { method: 'set_name', params: [String(val)] } : null);
 
+    // ─── Timers, Scenes, Adjustments ──────────────────────────────────────────
+    if (has('hasCron')) {
+        map.delayoff = val => {
+            const min = parseInt(val, 10);
+            if (isNaN(min) || min <= 0) return { method: 'cron_del', params: [0] };
+            return { method: 'cron_add', params: [0, min] };
+        };
+    }
+    if (has('hasScene')) {
+        map.scene = val => {
+            try {
+                const args = JSON.parse(val);
+                if (Array.isArray(args)) return { method: 'set_scene', params: args };
+            } catch (e) {
+               return { method: 'set_scene', params: [val] };
+            }
+        };
+    }
+    if (has('hasAdjust')) {
+        map.adjust_bright = val => {
+            const v = d.clampInt(val, -100, 100);
+            return v ? { method: 'adjust_bright', params: [v, d.YEELIGHT_DURATION_MS] } : null;
+        };
+        map.adjust_ct = val => {
+            const v = d.clampInt(val, -100, 100);
+            return v ? { method: 'adjust_ct', params: [v, d.YEELIGHT_DURATION_MS] } : null;
+        };
+        map.adjust_color = val => {
+            const v = d.clampInt(val, -100, 100);
+            return v ? { method: 'adjust_color', params: [v, d.YEELIGHT_DURATION_MS] } : null;
+        };
+    }
+    if (has('hasMusic')) {
+         map.music_on = val => {
+             // Basic start/stop string input mapping, further mapping usually done in client tools
+             if (val === '0' || val === false) return { method: 'set_music', params: [0] };
+             // expects host, port when starting... simple toggle for now
+         };
+    }
+
     // ─── Background light ─────────────────────────────────────────────────────
     if (has('hasBG')) {
         map.ON_BG  = { title: 'ON_BG',  isButton: true, jsMethod: () => d.yeelightBgOn() };
         map.OFF_BG = { title: 'OFF_BG', isButton: true, jsMethod: () => d.yeelightBgOff() };
+        if (has('hasBGToggle'))  map.BG_TOGGLE = { title: 'BG_TOGGLE', isButton: true, jsMethod: () => d.sendYeelight('bg_toggle', []) };
+        if (has('hasBGDefault')) map.BG_SET_DEFAULT = { title: 'BG_SET_DEFAULT', isButton: true, jsMethod: () => d.sendYeelight('bg_set_default', []) };
 
         map.bg_power = val => ({
             method: 'bg_set_power',
@@ -130,6 +176,21 @@ function buildTxMap(d, caps = {}) {
             method: 'bg_set_ct_abx',
             params: [d.clampInt(val, 2700, 6500), d.YEELIGHT_EFFECT, d.YEELIGHT_DURATION_MS],
         });
+    }
+
+    if (has('hasBGAdjust')) {
+        map.bg_adjust_bright = val => {
+            const v = d.clampInt(val, -100, 100);
+            return v ? { method: 'bg_adjust_bright', params: [v, d.YEELIGHT_DURATION_MS] } : null;
+        };
+        map.bg_adjust_ct = val => {
+            const v = d.clampInt(val, -100, 100);
+            return v ? { method: 'bg_adjust_ct', params: [v, d.YEELIGHT_DURATION_MS] } : null;
+        };
+        map.bg_adjust_color = val => {
+            const v = d.clampInt(val, -100, 100);
+            return v ? { method: 'bg_adjust_color', params: [v, d.YEELIGHT_DURATION_MS] } : null;
+        };
     }
 
     return map;

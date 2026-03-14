@@ -11,21 +11,21 @@
  *  6. Launch isolated Chrome window
  */
 
-require('./mock-iobroker.js');
+require('../debug/mock-iobroker.js');
 
 // Load global helpers (same order as debug.js)
-Object.assign(global, require('./YeelightUtils.js'));
-Object.assign(global, require('./YeelightFlowParser.js'));
-Object.assign(global, require('./YeelightCapabilities.js'));  // parseDiscoveryText, buildCaps, buildProfile
-global.buildTxMap    = require('./YeelightCommands.js').buildTxMap;
-global.YeelightNet   = require('./YeelightNet.js');
+Object.assign(global, require('../core/YeelightUtils.js'));
+Object.assign(global, require('../core/YeelightFlowParser.js'));
+Object.assign(global, require('../core/YeelightCapabilities.js'));  // parseDiscoveryText, buildCaps, buildProfile
+global.buildTxMap = require('../core/YeelightCommands.js').buildTxMap;
+global.YeelightNet = require('../core/YeelightNet.js');
 
-const { yeelightDiscover } = require('./YeelightDetect.js');
-const { buildProfile }     = require('./YeelightCapabilities.js');
+const { yeelightDiscover } = require('../core/YeelightDetect.js');
+const { buildProfile } = require('../core/YeelightCapabilities.js');
 
 // --- Capture device instances ---
 const devices = {};
-global.YeelightDevice = class extends require('./YeelightDevice.js') {
+global.YeelightDevice = class extends require('../core/YeelightDevice.js') {
     constructor(host, baseName, port) {
         super(host, baseName, port);
         const name = baseName.split('.').pop();
@@ -50,7 +50,7 @@ global.setState = (id, val, ack, cb) => {
 
 // --- HTTP server ---
 const http = require('http');
-const fs   = require('fs');
+const fs = require('fs');
 const path = require('path');
 
 const server = http.createServer((req, res) => {
@@ -59,9 +59,9 @@ const server = http.createServer((req, res) => {
     // SSE stream
     if (url.pathname === '/events') {
         res.writeHead(200, {
-            'Content-Type':  'text/event-stream',
+            'Content-Type': 'text/event-stream',
             'Cache-Control': 'no-cache',
-            'Connection':    'keep-alive',
+            'Connection': 'keep-alive',
             'Access-Control-Allow-Origin': '*',
         });
         sseClients.push(res);
@@ -75,7 +75,7 @@ const server = http.createServer((req, res) => {
     // CORS preflight
     if (req.method === 'OPTIONS') {
         res.writeHead(204, {
-            'Access-Control-Allow-Origin':  '*',
+            'Access-Control-Allow-Origin': '*',
             'Access-Control-Allow-Methods': 'POST',
             'Access-Control-Allow-Headers': 'Content-Type',
         });
@@ -92,7 +92,7 @@ const server = http.createServer((req, res) => {
             try {
                 const { device, action, params = [] } = JSON.parse(body);
                 const dev = devices[device];
-                if (!dev)                              return res.end(JSON.stringify({ ok: false, error: 'device not found' }));
+                if (!dev) return res.end(JSON.stringify({ ok: false, error: 'device not found' }));
                 if (typeof dev[action] !== 'function') return res.end(JSON.stringify({ ok: false, error: `no method: ${action}` }));
                 dev[action](...params);
                 res.end(JSON.stringify({ ok: true }));
@@ -123,9 +123,9 @@ function buildDynamicProfiles() {
     const result = {};
     Object.entries(devices).forEach(([name, dev]) => {
         result[name] = buildProfile(dev.caps)          // auto from discovery
-                    || staticProfiles[name]             // manual override
-                    || staticProfiles.__default__       // fallback
-                    || null;
+            || staticProfiles[name]             // manual override
+            || staticProfiles.__default__       // fallback
+            || null;
     });
     return result;
 }
@@ -181,7 +181,7 @@ yeelightDiscover(2000).then(discovered => {
     });
 
     // Load devices from Run.js (they will use global.discoveredDevices for caps)
-    require('./Run.js');
+    require('../core/Run.js');
 
 }).catch(err => {
     log(`[Panel] Discovery error: ${err.message}`, 'warn');
@@ -189,7 +189,7 @@ yeelightDiscover(2000).then(discovered => {
         log('[Panel] 🚀  http://localhost:3000 (no discovery)');
         launchChrome('http://localhost:3000');
     });
-    require('./Run.js');
+    require('../core/Run.js');
 });
 
 setInterval(() => { }, 10000);

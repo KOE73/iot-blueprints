@@ -53,6 +53,16 @@ class YeelightDevice {
             bg_lmode:     { type: 'number',  role: 'state' },
             nl_br:        { type: 'number',  role: 'level.dimmer' },
             name:         { type: 'string',  role: 'info.name' },
+            
+            delayoff:     { type: 'number',  role: 'level.timer' },
+            music_on:     { type: 'boolean', role: 'switch' },
+            scene:        { type: 'string',  role: 'text' },
+            adjust_bright:{ type: 'number',  role: 'state' },
+            adjust_ct:    { type: 'number',  role: 'state' },
+            adjust_color: { type: 'number',  role: 'state' },
+            bg_adjust_bright:{ type: 'number', role: 'state' },
+            bg_adjust_ct:    { type: 'number', role: 'state' },
+            bg_adjust_color: { type: 'number', role: 'state' },
         };
 
         // --- Filtered command map (YeelightCommands.js) ---
@@ -81,6 +91,8 @@ class YeelightDevice {
         if (all || caps.hasBGCT)  keys.push('bg_ct');
         // nl_br (nightlight brightness) - include if flow/night supported or all
         if (all || caps.hasFlow)  keys.push('nl_br');
+        if (all || caps.hasCron)  keys.push('delayoff');
+        if (all || caps.hasMusic) keys.push('music_on');
         return keys;
     }
 
@@ -337,8 +349,15 @@ class YeelightDevice {
     yeelightOnFlow()  { return this.yeelightSetPower('on', 4); }
     yeelightOnNight() { return this.yeelightSetPower('on', 5); }
 
+    yeelightToggle()     { this.sendYeelight('toggle', []); }
+    yeelightDevToggle()  { this.sendYeelight('dev_toggle', []); }
+    yeelightSetDefault() { this.sendYeelight('set_default', []); }
+
     yeelightBgOn(effect = this.YEELIGHT_EFFECT, duration = this.YEELIGHT_DURATION_MS)  { this.yeelightSetBgPower('on',  effect, duration); }
     yeelightBgOff(effect = this.YEELIGHT_EFFECT, duration = this.YEELIGHT_DURATION_MS) { this.yeelightSetBgPower('off', effect, duration); }
+
+    yeelightBgToggle()     { this.sendYeelight('bg_toggle', []); }
+    yeelightBgSetDefault() { this.sendYeelight('bg_set_default', []); }
 
     // -------------------------------------------------------------------------
     // Логирование

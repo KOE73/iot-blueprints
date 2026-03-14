@@ -8,7 +8,7 @@
             "skipFiles": [
                 "<node_internals>/**"
             ],
-            "program": "${workspaceFolder}/iobroker/Yeelight/debug.js",
+            "program": "${workspaceFolder}/iobroker/Yeelight/debug/debug.js",
             "cwd": "${workspaceFolder}/iobroker/Yeelight"
         },
         {
@@ -18,7 +18,7 @@
             "skipFiles": [
                 "<node_internals>/**"
             ],
-            "program": "${workspaceFolder}/iobroker/Yeelight/panel-server.js",
+            "program": "${workspaceFolder}/iobroker/Yeelight/panel/panel-server.js",
             "cwd": "${workspaceFolder}/iobroker/Yeelight"
         },
         {
@@ -28,7 +28,7 @@
             "skipFiles": [
                 "<node_internals>/**"
             ],
-            "program": "${workspaceFolder}/iobroker/Yeelight/panel-server.js",
+            "program": "${workspaceFolder}/iobroker/Yeelight/panel/panel-server.js",
             "cwd": "${workspaceFolder}/iobroker/Yeelight"
         }
     ]

@@ -33,15 +33,28 @@ function parseDiscoveryText(text) {
 // ─── Map methods → semantic flags ─────────────────────────────────────────────
 function buildCaps(support) {
     return {
-        hasCT:     support.has('set_ct_abx'),
-        hasRGB:    support.has('set_rgb'),
-        hasHSV:    support.has('set_hsv'),
-        hasFlow:   support.has('start_cf'),
-        hasBG:     support.has('bg_set_power'),
-        hasBGRGB:  support.has('bg_set_rgb'),
-        hasBGHSV:  support.has('bg_set_hsv'),
-        hasBGCT:   support.has('bg_set_ct_abx'),
-        hasBGFlow: support.has('bg_start_cf'),
+        hasCT:         support.has('set_ct_abx'),
+        hasRGB:        support.has('set_rgb'),
+        hasHSV:        support.has('set_hsv'),
+        hasFlow:       support.has('start_cf'),
+        
+        hasToggle:     support.has('toggle'),
+        hasDevToggle:  support.has('dev_toggle'),
+        hasDefault:    support.has('set_default'),
+        hasCron:       support.has('cron_add'),
+        hasScene:      support.has('set_scene'),
+        hasAdjust:     support.has('set_adjust'),
+        hasMusic:      support.has('set_music'),
+
+        hasBG:         support.has('bg_set_power'),
+        hasBGRGB:      support.has('bg_set_rgb'),
+        hasBGHSV:      support.has('bg_set_hsv'),
+        hasBGCT:       support.has('bg_set_ct_abx'),
+        hasBGFlow:     support.has('bg_start_cf'),
+        hasBGToggle:   support.has('bg_toggle'),
+        hasBGDefault:  support.has('bg_set_default'),
+        hasBGScene:    support.has('bg_set_scene'),
+        hasBGAdjust:   support.has('bg_set_adjust') || support.has('bg_adjust_bright'),
     };
 }
 
@@ -60,21 +73,27 @@ function buildProfile(caps) {
     if (caps.hasCT) sliders.push(SL.ct);
 
     const buttons = [{ label: 'Normal', action: 'yeelightOnNormal' }];
-    if (caps.hasCT)   buttons.push({ label: 'CT',       action: 'yeelightOnCT' });
-    if (caps.hasRGB)  buttons.push({ label: 'RGB',      action: 'yeelightOnRGB' });
-    if (caps.hasHSV)  buttons.push({ label: 'HSV',      action: 'yeelightOnHSV' });
-    if (caps.hasFlow) buttons.push({ label: 'Flow ✦',   action: 'yeelightOnFlow' });
+    if (caps.hasCT)      buttons.push({ label: 'CT',       action: 'yeelightOnCT' });
+    if (caps.hasRGB)     buttons.push({ label: 'RGB',      action: 'yeelightOnRGB' });
+    if (caps.hasHSV)     buttons.push({ label: 'HSV',      action: 'yeelightOnHSV' });
+    if (caps.hasFlow)    buttons.push({ label: 'Flow ✦',   action: 'yeelightOnFlow' });
     buttons.push({ label: 'Night 🌙', action: 'yeelightOnNight' });
+    
+    if (caps.hasToggle)  buttons.push({ label: 'Toggle 🔄', action: 'yeelightToggle' });
+    if (caps.hasDefault) buttons.push({ label: 'Save Def',  action: 'yeelightSetDefault' });
+    
     buttons.push({ label: 'OFF', action: 'yeelightOff', cls: 'btn-off' });
+
 
     const profile = { sliders, buttons };
 
     if (caps.hasBG) {
         profile.bgSliders = [SL.bgBright];
-        profile.bgButtons = [
-            { label: 'BG ON',  action: 'yeelightBgOn',  cls: 'btn-bg' },
-            { label: 'BG OFF', action: 'yeelightBgOff', cls: 'btn-bg btn-off' },
-        ];
+        const bgBtns = [ { label: 'BG ON',  action: 'yeelightBgOn',  cls: 'btn-bg' } ];
+        if (caps.hasBGToggle)  bgBtns.push({ label: 'BG Toggle 🔄', action: 'yeelightBgToggle', cls: 'btn-bg' });
+        if (caps.hasBGDefault) bgBtns.push({ label: 'BG Save Def',  action: 'yeelightBgSetDefault', cls: 'btn-bg' });
+        bgBtns.push({ label: 'BG OFF', action: 'yeelightBgOff', cls: 'btn-bg btn-off' });
+        profile.bgButtons = bgBtns;
         if (caps.hasBGRGB) profile.bgRgb = true;
     }
 
