@@ -1,3 +1,7 @@
+// YeelightDetect.js
+// Discovers Yeelight devices on the local network via SSDP multicast.
+// Returns structured device info including parsed capability flags.
+
 const dgram = require('dgram');
 
 function yeelightDiscover(timeoutMs = 3000) {
@@ -11,9 +15,20 @@ function yeelightDiscover(timeoutMs = 3000) {
             '\r\n';
 
         const results = [];
+
         sock.on('message', (buf, rinfo) => {
-            const s = buf.toString('utf8');
-            results.push({ from: `${rinfo.address}:${rinfo.port}`, text: s });
+            const text = buf.toString('utf8');
+            try {
+                // Use capabilities parser if available (local mode)
+                const parser = typeof parseDiscoveryText === 'function'
+                    ? parseDiscoveryText
+                    : require('./YeelightCapabilities.js').parseDiscoveryText;
+                const info = parser(text);
+                if (info.ip) results.push(info);
+            } catch (e) {
+                // Fallback: raw result (ioBroker without capabilities module)
+                results.push({ from: `${rinfo.address}:${rinfo.port}`, text });
+            }
         });
 
         sock.bind(() => {
@@ -29,7 +44,22 @@ function yeelightDiscover(timeoutMs = 3000) {
     });
 }
 
-yeelightDiscover().then(res => {
-    log(`[Yeelight DISCOVERY] responses=${res.length}`, 'info');
-    res.forEach(r => log(`[Yeelight DISCOVERY] ${r.from}\n${r.text}`, 'info'));
-});
+// ─── Standalone run (ioBroker compat) ────────────────────────────────────────
+if (typeof module === 'undefined' || require.main === module) {
+    yeelightDiscover().then(res => {
+        const _log = typeof log === 'function' ? log : console.log;
+        _log(`[Yeelight DISCOVERY] responses=${res.length}`, 'info');
+        res.forEach(r => {
+            if (r.model) {
+                _log(`[Yeelight DISCOVERY] ${r.ip}:${r.port}  model=${r.model}  id=${r.id}  name="${r.name}"`, 'info');
+                _log(`[Yeelight DISCOVERY] caps: ${JSON.stringify(r.caps)}`, 'info');
+            } else {
+                _log(`[Yeelight DISCOVERY] ${r.from}\n${r.text}`, 'info');
+            }
+        });
+    });
+}
+
+if (typeof module !== 'undefined') {
+    module.exports = { yeelightDiscover };
+}

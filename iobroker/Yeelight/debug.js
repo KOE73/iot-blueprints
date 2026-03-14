@@ -7,16 +7,19 @@ Object.assign(global, _utils); // clampInt, intToRgb, rgbToInt, normalizeBoolStr
 const _flow = require('./YeelightFlowParser.js');
 Object.assign(global, _flow);  // parseFlowParams, parseFlowParamsForStartCf
 
+const _caps = require('./YeelightCapabilities.js');
+Object.assign(global, _caps);  // parseDiscoveryText, buildCaps, buildProfile
+
 const { buildTxMap } = require('./YeelightCommands.js');
 global.buildTxMap = buildTxMap;
 
 // --- Классы ---
-global.YeelightNet    = require('./YeelightNet.js');
+global.YeelightNet = require('./YeelightNet.js');
 global.YeelightDevice = require('./YeelightDevice.js');
 
 // --- Выберите файл для отладки ---
-const DEBUG_SCRIPT = './Run.js';
-//const DEBUG_SCRIPT = './YeelightDetect.js';
+//const DEBUG_SCRIPT = './Run.js';
+const DEBUG_SCRIPT = './YeelightDetect.js';
 
 log(`--- Loading ${DEBUG_SCRIPT} ---`);
 require(DEBUG_SCRIPT);

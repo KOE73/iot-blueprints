@@ -27,11 +27,16 @@ class YeelightDevice {
         this.cmdId = 1;
         this.lastFlowStepsCount = 0;
 
-        // --- Метаданные свойств ---
-        this.GET_PROP_KEYS = [
-            'power', 'bright', 'ct', 'active_mode',
-            'bg_power', 'bg_bright', 'bg_rgb', 'bg_lmode', 'nl_br', 'name',
-        ];
+        // --- Capabilities from discovery (YeelightCapabilities.js) ---
+        // global.discoveredDevices is populated by panel-server.js before Run.js is loaded.
+        // In ioBroker (no discovery) caps = {} → all commands / all props included.
+        const _disc = (typeof global !== 'undefined' && global.discoveredDevices) ? global.discoveredDevices[host] : null;
+        this.caps  = (_disc && _disc.caps) || {};
+        this.model = (_disc && _disc.model) || '';
+        if (_disc) this.logInfo(`Model: ${this.model}  caps: ${JSON.stringify(this.caps)}`);
+
+        // --- Dynamic GET_PROP_KEYS based on caps ---
+        this.GET_PROP_KEYS = this._buildGetPropKeys();
 
         this.BOOL_PROPS = new Set(['power', 'main_power', 'bg_power']);
 
@@ -50,8 +55,8 @@ class YeelightDevice {
             name:         { type: 'string',  role: 'info.name' },
         };
 
-        // --- Карта команд (YeelightCommands.js) ---
-        this.TX_MAP = buildTxMap(this);
+        // --- Filtered command map (YeelightCommands.js) ---
+        this.TX_MAP = buildTxMap(this, this.caps);
 
         this.logInfo('Init net');
         this.yNet = new YeelightNet(this.HOST, this.PORT, {
@@ -62,6 +67,21 @@ class YeelightDevice {
 
         this.logInfo('Init all');
         this.init();
+    }
+
+    /** Build the list of properties to fetch via get_prop based on what the lamp supports. */
+    _buildGetPropKeys() {
+        const caps = this.caps;
+        const all  = !caps || Object.keys(caps).length === 0;
+        const keys = ['power', 'bright', 'active_mode', 'name'];
+        if (all || caps.hasCT)    keys.push('ct');
+        if (all || caps.hasHSV)   keys.push('hue', 'sat');
+        if (all || caps.hasBG)    keys.push('bg_power', 'bg_bright', 'bg_lmode');
+        if (all || caps.hasBGRGB) keys.push('bg_rgb');
+        if (all || caps.hasBGCT)  keys.push('bg_ct');
+        // nl_br (nightlight brightness) - include if flow/night supported or all
+        if (all || caps.hasFlow)  keys.push('nl_br');
+        return keys;
     }
 
     // -------------------------------------------------------------------------

@@ -1,9 +1,14 @@
 /**
  * panel-server.js — Yeelight visual debug panel
  * Standalone entry point (replaces debug.js for UI mode).
- * No npm deps: HTTP + SSE + fetch.
  *
- * Open http://localhost:3000 after launch.
+ * Flow:
+ *  1. Load mocks + global helpers
+ *  2. Run SSDP discovery (2 sec)
+ *  3. Store discovered device info in global.discoveredDevices
+ *  4. Start HTTP + SSE server
+ *  5. Load Run.js — YeelightDevice reads caps from discoveredDevices
+ *  6. Launch isolated Chrome window
  */
 
 require('./mock-iobroker.js');
@@ -11,8 +16,12 @@ require('./mock-iobroker.js');
 // Load global helpers (same order as debug.js)
 Object.assign(global, require('./YeelightUtils.js'));
 Object.assign(global, require('./YeelightFlowParser.js'));
-global.buildTxMap = require('./YeelightCommands.js').buildTxMap;
-global.YeelightNet = require('./YeelightNet.js');
+Object.assign(global, require('./YeelightCapabilities.js'));  // parseDiscoveryText, buildCaps, buildProfile
+global.buildTxMap    = require('./YeelightCommands.js').buildTxMap;
+global.YeelightNet   = require('./YeelightNet.js');
+
+const { yeelightDiscover } = require('./YeelightDetect.js');
+const { buildProfile }     = require('./YeelightCapabilities.js');
 
 // --- Capture device instances ---
 const devices = {};
@@ -21,7 +30,7 @@ global.YeelightDevice = class extends require('./YeelightDevice.js') {
         super(host, baseName, port);
         const name = baseName.split('.').pop();
         devices[name] = this;
-        log(`[Panel] registered device: ${name}`);
+        log(`[Panel] registered device: ${name}  model=${this.model || '?'}`);
     }
 };
 
@@ -41,23 +50,24 @@ global.setState = (id, val, ack, cb) => {
 
 // --- HTTP server ---
 const http = require('http');
-const fs = require('fs');
+const fs   = require('fs');
 const path = require('path');
 
-http.createServer((req, res) => {
+const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
 
     // SSE stream
     if (url.pathname === '/events') {
         res.writeHead(200, {
-            'Content-Type': 'text/event-stream',
+            'Content-Type':  'text/event-stream',
             'Cache-Control': 'no-cache',
-            'Connection': 'keep-alive',
+            'Connection':    'keep-alive',
             'Access-Control-Allow-Origin': '*',
         });
         sseClients.push(res);
-        // Send current state snapshot immediately
-        res.write(`data: ${JSON.stringify({ type: 'init', states: global.states })}\n\n`);
+        // Build dynamic profiles from discovered caps
+        const profiles = buildDynamicProfiles();
+        res.write(`data: ${JSON.stringify({ type: 'init', states: global.states, profiles })}\n\n`);
         req.on('close', () => sseClients.splice(sseClients.indexOf(res), 1));
         return;
     }
@@ -65,7 +75,7 @@ http.createServer((req, res) => {
     // CORS preflight
     if (req.method === 'OPTIONS') {
         res.writeHead(204, {
-            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Origin':  '*',
             'Access-Control-Allow-Methods': 'POST',
             'Access-Control-Allow-Headers': 'Content-Type',
         });
@@ -82,7 +92,7 @@ http.createServer((req, res) => {
             try {
                 const { device, action, params = [] } = JSON.parse(body);
                 const dev = devices[device];
-                if (!dev) return res.end(JSON.stringify({ ok: false, error: 'device not found' }));
+                if (!dev)                              return res.end(JSON.stringify({ ok: false, error: 'device not found' }));
                 if (typeof dev[action] !== 'function') return res.end(JSON.stringify({ ok: false, error: `no method: ${action}` }));
                 dev[action](...params);
                 res.end(JSON.stringify({ ok: true }));
@@ -102,12 +112,25 @@ http.createServer((req, res) => {
 
     res.writeHead(404);
     res.end('Not found');
-}).listen(3000, () => {
-    log('[Panel] 🚀  http://localhost:3000');
-    launchChrome('http://localhost:3000');
 });
 
-// --- Chrome auto-launch (isolated profile, separate process) ---
+// Build per-device profiles from their caps (falls back to device-profiles.js)
+function buildDynamicProfiles() {
+    const staticProfiles = (() => {
+        try { return require('./device-profiles.js'); } catch (e) { return {}; }
+    })();
+
+    const result = {};
+    Object.entries(devices).forEach(([name, dev]) => {
+        result[name] = buildProfile(dev.caps)          // auto from discovery
+                    || staticProfiles[name]             // manual override
+                    || staticProfiles.__default__       // fallback
+                    || null;
+    });
+    return result;
+}
+
+// --- Auto-launch Chrome ---
 function launchChrome(url) {
     const { spawn } = require('child_process');
     const os = require('os');
@@ -119,7 +142,7 @@ function launchChrome(url) {
     ];
 
     const chromePath = chromePaths.find(p => {
-        try { require('fs').accessSync(p); return true; } catch { return false; }
+        try { fs.accessSync(p); return true; } catch { return false; }
     });
 
     if (!chromePath) {
@@ -127,7 +150,7 @@ function launchChrome(url) {
         return;
     }
 
-    const profileDir = require('path').join(os.tmpdir(), 'yeelight-panel-chrome-profile');
+    const profileDir = path.join(os.tmpdir(), 'yeelight-panel-chrome-profile');
     spawn(chromePath, [
         `--user-data-dir=${profileDir}`,
         '--no-first-run',
@@ -136,11 +159,38 @@ function launchChrome(url) {
         url,
     ], { detached: true, stdio: 'ignore' }).unref();
 
-    log(`[Panel] Chrome opened: ${url}  (profile: ${profileDir})`);
+    log(`[Panel] Chrome opened: ${url}`);
 }
 
-// Load Run.js — devices are created and registered via the patched constructor
-require('./Run.js');
+// --- Main startup sequence ---
+log('[Panel] Starting SSDP discovery (2 sec)...');
+
+yeelightDiscover(2000).then(discovered => {
+    global.discoveredDevices = {};
+    discovered.forEach(d => {
+        if (d.ip) {
+            global.discoveredDevices[d.ip] = d;
+            log(`[Panel] Discovered: ${d.ip}  model=${d.model}  caps=${JSON.stringify(d.caps)}`);
+        }
+    });
+
+    // Start HTTP server after discovery
+    server.listen(3000, () => {
+        log('[Panel] 🚀  http://localhost:3000');
+        launchChrome('http://localhost:3000');
+    });
+
+    // Load devices from Run.js (they will use global.discoveredDevices for caps)
+    require('./Run.js');
+
+}).catch(err => {
+    log(`[Panel] Discovery error: ${err.message}`, 'warn');
+    server.listen(3000, () => {
+        log('[Panel] 🚀  http://localhost:3000 (no discovery)');
+        launchChrome('http://localhost:3000');
+    });
+    require('./Run.js');
+});
 
 setInterval(() => { }, 10000);
 onStop(() => { }, 2000);

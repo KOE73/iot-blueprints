@@ -1,0 +1,86 @@
+/**
+ * YeelightCapabilities.js
+ * Parses Yeelight SSDP discovery responses and maps raw method names
+ * to semantic capability flags used by YeelightDevice and the panel UI.
+ */
+
+// ─── Parse raw SSDP response text ─────────────────────────────────────────────
+function parseDiscoveryText(text) {
+    const lines = text.split(/\r?\n/);
+    function get(key) {
+        const lo = key.toLowerCase() + ':';
+        const line = lines.find(l => l.toLowerCase().startsWith(lo));
+        return line ? line.slice(lo.length).trim() : null;
+    }
+
+    const supportStr = get('support') || '';
+    const support    = new Set(supportStr.split(/\s+/).filter(Boolean));
+    const location   = get('location') || '';
+    const locMatch   = location.match(/yeelight:\/\/([\d.]+):(\d+)/);
+
+    const info = {
+        ip:    locMatch ? locMatch[1] : null,
+        port:  locMatch ? parseInt(locMatch[2]) : 55443,
+        model: get('model'),
+        id:    get('id'),
+        name:  get('name') || '',
+        support,
+    };
+    info.caps = buildCaps(info.support);
+    return info;
+}
+
+// ─── Map methods → semantic flags ─────────────────────────────────────────────
+function buildCaps(support) {
+    return {
+        hasCT:     support.has('set_ct_abx'),
+        hasRGB:    support.has('set_rgb'),
+        hasHSV:    support.has('set_hsv'),
+        hasFlow:   support.has('start_cf'),
+        hasBG:     support.has('bg_set_power'),
+        hasBGRGB:  support.has('bg_set_rgb'),
+        hasBGHSV:  support.has('bg_set_hsv'),
+        hasBGCT:   support.has('bg_set_ct_abx'),
+        hasBGFlow: support.has('bg_start_cf'),
+    };
+}
+
+// ─── Build panel UI profile from caps ────────────────────────────────────────
+// Returns null if caps is empty (→ fall back to device-profiles.js)
+function buildProfile(caps) {
+    if (!caps || Object.keys(caps).length === 0) return null;
+
+    const SL = {
+        bright:   { id: 'bright',    label: 'Яркость', method: 'set_bright',    min: 1,    max: 100 },
+        ct:       { id: 'ct',        label: 'Темп-ра', method: 'set_ct_abx',    min: 2700, max: 6500, suffix: 'K', rowClass: 'ct-track' },
+        bgBright: { id: 'bg_bright', label: 'BG ярк.', method: 'bg_set_bright', min: 1,    max: 100, rowClass: 'bg-track' },
+    };
+
+    const sliders = [SL.bright];
+    if (caps.hasCT) sliders.push(SL.ct);
+
+    const buttons = [{ label: 'Normal', action: 'yeelightOnNormal' }];
+    if (caps.hasCT)   buttons.push({ label: 'CT',       action: 'yeelightOnCT' });
+    if (caps.hasRGB)  buttons.push({ label: 'RGB',      action: 'yeelightOnRGB' });
+    if (caps.hasHSV)  buttons.push({ label: 'HSV',      action: 'yeelightOnHSV' });
+    if (caps.hasFlow) buttons.push({ label: 'Flow ✦',   action: 'yeelightOnFlow' });
+    buttons.push({ label: 'Night 🌙', action: 'yeelightOnNight' });
+    buttons.push({ label: 'OFF', action: 'yeelightOff', cls: 'btn-off' });
+
+    const profile = { sliders, buttons };
+
+    if (caps.hasBG) {
+        profile.bgSliders = [SL.bgBright];
+        profile.bgButtons = [
+            { label: 'BG ON',  action: 'yeelightBgOn',  cls: 'btn-bg' },
+            { label: 'BG OFF', action: 'yeelightBgOff', cls: 'btn-bg btn-off' },
+        ];
+        if (caps.hasBGRGB) profile.bgRgb = true;
+    }
+
+    return profile;
+}
+
+if (typeof module !== 'undefined') {
+    module.exports = { parseDiscoveryText, buildCaps, buildProfile };
+}

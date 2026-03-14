@@ -266,88 +266,90 @@ input[type=range]::-webkit-slider-thumb:active { transform: scale(1.3); }
 
 <script>
 const PREFIX = '0_userdata.0.yeelight.';
-const devCards  = {};  // name → DOM element
-const devStates = {};  // name → { stateName: val }
+const devCards  = {};
+const devStates = {};
+let   profiles  = {};
 
-// Keys to show in the state grid
-const SHOW_KEYS = new Set(['power','bright','ct','active_mode','bg_power','bg_bright','bg_rgb','bg_lmode','nl_br','name','_connected','_last_error']);
-const HIDE_KEYS = new Set(['_last_props_json','_last_other_json','_last_seen_ts']);
+// Hidden from state grid
+const HIDE_KEYS = new Set([
+  '_last_props_json','_last_other_json','_last_seen_ts',
+  'ON_CT','ON_NORMAL','ON_RGB','ON_HSV','ON_FLOW','ON_NIGHT','OFF','ON_BG','OFF_BG',
+]);
 
 function parseId(id) {
   if (!id.startsWith(PREFIX)) return null;
-  const rest  = id.slice(PREFIX.length);
-  const dot   = rest.indexOf('.');
+  const rest = id.slice(PREFIX.length);
+  const dot  = rest.indexOf('.');
   if (dot < 0) return null;
   return { dev: rest.slice(0, dot), key: rest.slice(dot + 1) };
 }
 
-// ─── Card creation ───────────────────────────────────────────────────────────
+function getProfile(dev) {
+  return profiles[dev] || profiles.__default__ || {
+    sliders: [{ id: 'bright', label: 'Яркость', method: 'set_bright', min: 1, max: 100 }],
+    buttons: [{ label: 'OFF', action: 'yeelightOff', cls: 'btn-off' }],
+  };
+}
+
+// ─── Card HTML from profile ───────────────────────────────────────────────────
+function sliderHTML(s, dev) {
+  const mid = Math.round((s.min + s.max) / 2);
+  const sfx = s.suffix || '';
+  return `
+  <div class="slider-row ${s.rowClass || ''}">
+    <span class="slider-label">${s.label}</span>
+    <input type="range" min="${s.min}" max="${s.max}" value="${mid}" id="sl-${s.id}-${dev}"
+      oninput="document.getElementById('sv-${s.id}-${dev}').textContent=this.value+'${sfx}'"
+      onchange="slide('${dev}','${s.method}',+this.value)">
+    <span class="slider-val ${s.rowClass === 'bg-track' ? 'amber' : ''}" id="sv-${s.id}-${dev}">${mid}${sfx}</span>
+  </div>`;
+}
+
+function btnHTML(b, dev) {
+  return `<button class="btn ${b.cls||''}" onclick="cmd('${dev}','${b.action}')">${b.label}</button>`;
+}
+
+function buildCardHTML(dev, prof) {
+  const sliders   = (prof.sliders   || []).map(s => sliderHTML(s, dev)).join('');
+  const bgSliders = (prof.bgSliders || []).map(s => sliderHTML(s, dev)).join('');
+  const buttons   = (prof.buttons   || []).map(b => btnHTML(b, dev)).join('');
+  const bgButtons = (prof.bgButtons || []).map(b => btnHTML(b, dev)).join('');
+  const hasBg     = bgSliders || bgButtons || prof.bgRgb;
+
+  return `
+  <div class="card-header">
+    <div class="card-name">${dev}</div>
+    <div class="status-dot" id="dot-${dev}">offline</div>
+  </div>
+
+  ${sliders ? `<div class="section-label">Основной свет</div>${sliders}` : ''}
+  ${buttons ? `<div class="btn-group">${buttons}</div>` : ''}
+
+  ${hasBg ? `
+    <div class="section-label">Фоновый свет</div>
+    ${bgSliders}
+    ${prof.bgRgb ? `<div class="color-row">
+      <span class="slider-label" style="font-size:.7rem">RGB цвет</span>
+      <div class="color-swatch" id="swatch-${dev}"></div>
+      <span style="font-size:.72rem;color:var(--muted)" id="rgb-${dev}">—</span>
+    </div>` : ''}
+    ${bgButtons ? `<div class="btn-group">${bgButtons}</div>` : ''}
+  ` : ''}
+
+  <div class="divider"></div>
+  <div class="section-label">Состояние</div>
+  <div class="states-grid" id="states-${dev}"></div>`;
+}
+
+// ─── Card creation ────────────────────────────────────────────────────────────
 function mkCard(dev) {
   if (devCards[dev]) return devCards[dev];
   devStates[dev] = {};
-
   document.getElementById('empty').style.display = 'none';
 
   const c = document.createElement('div');
   c.className = 'card';
-  c.innerHTML = `
-    <div class="card-header">
-      <div class="card-name">${dev}</div>
-      <div class="status-dot" id="dot-${dev}">offline</div>
-    </div>
-
-    <div class="section-label">Состояние</div>
-    <div class="states-grid" id="states-${dev}"></div>
-
-    <div class="section-label">Основной свет</div>
-    <div class="slider-row">
-      <span class="slider-label">Яркость</span>
-      <input type="range" min="1" max="100" value="50" id="sl-bright-${dev}"
-        oninput="document.getElementById('sv-bright-${dev}').textContent=this.value"
-        onchange="slide('${dev}','set_bright',+this.value)">
-      <span class="slider-val" id="sv-bright-${dev}">50</span>
-    </div>
-    <div class="slider-row ct-track">
-      <span class="slider-label">Темп-ра</span>
-      <input type="range" min="2700" max="6500" value="4000" id="sl-ct-${dev}"
-        oninput="document.getElementById('sv-ct-${dev}').textContent=this.value+'K'"
-        onchange="slide('${dev}','set_ct_abx',+this.value)">
-      <span class="slider-val" id="sv-ct-${dev}">4000K</span>
-    </div>
-
-    <div class="section-label">Фоновый свет</div>
-    <div class="slider-row bg-track">
-      <span class="slider-label">Яркость</span>
-      <input type="range" min="1" max="100" value="50" id="sl-bgbright-${dev}"
-        oninput="document.getElementById('sv-bgbright-${dev}').textContent=this.value"
-        onchange="slide('${dev}','bg_set_bright',+this.value)">
-      <span class="slider-val" id="sv-bgbright-${dev}">50</span>
-    </div>
-    <div class="color-row">
-      <span class="slider-label" style="font-size:.7rem;color:var(--muted)">RGB цвет</span>
-      <div class="color-swatch" id="swatch-${dev}"></div>
-      <span style="font-size:.72rem;color:var(--muted)" id="rgb-${dev}">—</span>
-    </div>
-
-    <div class="divider"></div>
-
-    <div class="section-label">Основной</div>
-    <div class="btn-group">
-      <button class="btn" onclick="cmd('${dev}','yeelightOnCT')">CT</button>
-      <button class="btn" onclick="cmd('${dev}','yeelightOnNormal')">Normal</button>
-      <button class="btn" onclick="cmd('${dev}','yeelightOnRGB')">RGB</button>
-      <button class="btn" onclick="cmd('${dev}','yeelightOnHSV')">HSV</button>
-      <button class="btn" onclick="cmd('${dev}','yeelightOnFlow')">Flow ✦</button>
-      <button class="btn" onclick="cmd('${dev}','yeelightOnNight')">Night 🌙</button>
-      <button class="btn btn-off" onclick="cmd('${dev}','yeelightOff')">OFF</button>
-    </div>
-
-    <div class="section-label">Фоновый</div>
-    <div class="btn-group">
-      <button class="btn btn-bg" onclick="cmd('${dev}','yeelightBgOn')">BG ON</button>
-      <button class="btn btn-bg btn-off" onclick="cmd('${dev}','yeelightBgOff')">BG OFF</button>
-    </div>
-  `;
+  c.innerHTML = buildCardHTML(dev, getProfile(dev));
   document.getElementById('devices').appendChild(c);
   devCards[dev] = c;
   return c;
@@ -358,36 +360,36 @@ function applyState(id, val) {
   const p = parseId(id);
   if (!p) return;
   const { dev, key } = p;
-  if (key.includes('.')) return; // skip nested (flow.step_1.*)
+  if (key.includes('.')) return;
   if (HIDE_KEYS.has(key)) return;
 
   mkCard(dev);
   devStates[dev][key] = val;
 
-  // Connection dot
+  // Connection status dot
   if (key === '_connected') {
-    const dot = document.getElementById(`dot-${dev}`);
-    if (dot) { dot.className = 'status-dot' + (val ? ' on' : ''); dot.textContent = val ? 'online' : 'offline'; }
+    const dot  = document.getElementById(`dot-${dev}`);
     const card = devCards[dev];
+    if (dot)  { dot.className = 'status-dot' + (val ? ' on' : ''); dot.textContent = val ? 'online' : 'offline'; }
     if (card) card.classList.toggle('connected', !!val);
   }
 
-  // Sliders sync
-  if (key === 'bright') setSl(`sl-bright-${dev}`, `sv-bright-${dev}`, val, '');
-  if (key === 'ct')     setSl(`sl-ct-${dev}`,     `sv-ct-${dev}`,     val, 'K');
-  if (key === 'bg_bright') setSl(`sl-bgbright-${dev}`, `sv-bgbright-${dev}`, val, '');
+  // Slider sync via profile
+  const prof    = getProfile(dev);
+  const allSliders = [...(prof.sliders || []), ...(prof.bgSliders || [])];
+  const slider  = allSliders.find(s => s.id === key);
+  if (slider) setSl(`sl-${key}-${dev}`, `sv-${key}-${dev}`, val, slider.suffix || '');
 
   // Color swatch
   if (key === 'bg_rgb' && typeof val === 'number') {
     const hex = '#' + val.toString(16).padStart(6, '0');
-    const sw = document.getElementById(`swatch-${dev}`);
-    const lb = document.getElementById(`rgb-${dev}`);
+    const sw  = document.getElementById(`swatch-${dev}`);
+    const lb  = document.getElementById(`rgb-${dev}`);
     if (sw) sw.style.background = hex;
     if (lb) lb.textContent = hex;
   }
 
-  // States grid (only for selected keys)
-  if (!SHOW_KEYS.has(key)) return;
+  // State grid
   const grid = document.getElementById(`states-${dev}`);
   if (!grid) return;
   let cell = grid.querySelector(`[data-key="${key}"]`);
@@ -395,18 +397,27 @@ function applyState(id, val) {
     cell = document.createElement('div');
     cell.className = 'state-item';
     cell.setAttribute('data-key', key);
-    grid.appendChild(cell);
+    const after = [...grid.querySelectorAll('[data-key]')].find(c => c.getAttribute('data-key') > key);
+    after ? grid.insertBefore(cell, after) : grid.appendChild(cell);
   }
+
   const isBool = typeof val === 'boolean';
   const isNum  = typeof val === 'number' && !isBool;
   const cls    = isBool ? (val ? 'is-true' : 'is-false') : isNum ? 'is-num' : '';
-  const display = isBool ? (val ? '✔ on' : '✗ off') : (val ?? '—');
-  cell.innerHTML = `<div class="state-key">${key}</div><div class="state-val ${cls}">${display}</div>`;
+
+  // Truncate long strings with a hover tooltip
+  let display;
+  if (isBool)                              display = val ? '✔ on' : '✗ off';
+  else if (typeof val === 'string' && val.length > 24) display = val.slice(0, 22) + '…';
+  else                                     display = val ?? '—';
+
+  const title = (typeof val === 'string' && val.length > 24) ? ` title="${val.replace(/"/g, '&quot;')}"` : '';
+  cell.innerHTML = `<div class="state-key">${key}</div><div class="state-val ${cls}"${title}>${display}</div>`;
 }
 
-function setSl(sliderId, valId, val, suffix) {
-  const s = document.getElementById(sliderId);
-  const v = document.getElementById(valId);
+function setSl(sid, vid, val, suffix) {
+  const s = document.getElementById(sid);
+  const v = document.getElementById(vid);
   if (s && val != null) s.value = val;
   if (v && val != null) v.textContent = val + suffix;
 }
@@ -424,17 +435,18 @@ async function slide(device, method, val) {
   await cmd(device, 'sendYeelight', [method, [val, 'smooth', 300]]);
 }
 
-// ─── SSE connection ───────────────────────────────────────────────────────────
+// ─── SSE ─────────────────────────────────────────────────────────────────────
 const es = new EventSource('/events');
 es.onmessage = e => {
   const data = JSON.parse(e.data);
   if (data.type === 'init') {
+    profiles = data.profiles || {};   // apply profiles before rendering cards
     Object.entries(data.states).forEach(([id, s]) => applyState(id, s.val));
   } else if (data.type === 'state') {
     applyState(data.id, data.val);
   }
 };
-es.onerror = () => console.warn('[SSE] connection error, retrying…');
+es.onerror = () => console.warn('[SSE] retrying…');
 </script>
 </body>
 </html>
