@@ -1,0 +1,5 @@
+node_modules/
+.DS_Store
+*.log
+# Игнорируем скачанные библиотеки (они управляются через libman.json)
+lib/

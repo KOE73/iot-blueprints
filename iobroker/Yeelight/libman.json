@@ -1,0 +1,28 @@
+{
+  "version": "1.0",
+  "defaultProvider": "cdnjs",
+  "libraries": [
+    {
+      "library": "jquery@3.2.1",
+      "destination": "lib/js/",
+      "files": [
+        "jquery.min.js"
+      ],
+      "rename": {
+        "jquery.min.js": "jquery-3.2.1.min.js"
+      }
+    },
+    {
+      "library": "materialize@1.0.0",
+      "destination": "lib/",
+      "files": [
+        "js/materialize.min.js",
+        "css/materialize.min.css"
+      ],
+      "rename": {
+        "js/materialize.min.js": "js/materialize.js",
+        "css/materialize.min.css": "css/materialize.css"
+      }
+    }
+  ]
+}

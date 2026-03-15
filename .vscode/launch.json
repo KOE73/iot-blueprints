@@ -4,17 +4,17 @@
         {
             "type": "node",
             "request": "launch",
-            "name": "Debug Yeelight Local",
+            "name": "Debug Yeelight Detect",
             "skipFiles": [
                 "<node_internals>/**"
             ],
-            "program": "${workspaceFolder}/iobroker/Yeelight/debug/debug.js",
+            "program": "${workspaceFolder}/iobroker/Yeelight/debug/debug-detect.js",
             "cwd": "${workspaceFolder}/iobroker/Yeelight"
         },
         {
             "type": "node",
             "request": "launch",
-            "name": "Yeelight Panel (Web UI)",
+            "name": "Yeelight Panel (Web UI Dashboard)",
             "skipFiles": [
                 "<node_internals>/**"
             ],
@@ -24,11 +24,21 @@
         {
             "type": "node",
             "request": "launch",
-            "name": "Yeelight Panel (Web UI) Old version",
+            "name": "Yeelight Adapter (Standalone Core)",
             "skipFiles": [
                 "<node_internals>/**"
             ],
-            "program": "${workspaceFolder}/iobroker/Yeelight/panel/panel-server.js",
+            "program": "${workspaceFolder}/iobroker/Yeelight/debug/standalone.js",
+            "cwd": "${workspaceFolder}/iobroker/Yeelight"
+        },
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "Yeelight Admin Preview (Simulator)",
+            "skipFiles": [
+                "<node_internals>/**"
+            ],
+            "program": "${workspaceFolder}/iobroker/Yeelight/debug/admin-simulator.js",
             "cwd": "${workspaceFolder}/iobroker/Yeelight"
         }
     ]

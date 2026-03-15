@@ -1,0 +1,223 @@
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <!-- Load Material Icons from Google Fonts or local fallback if needed -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="../../lib/css/materialize.css">
+    <link rel="stylesheet" type="text/css" href="../../css/adapter.css" />
+    <script type="text/javascript" src="../../lib/js/jquery-3.2.1.min.js"></script>
+    <script type="text/javascript" src="../../socket.io/socket.io.js"></script>
+    <script type="text/javascript" src="../../js/adapter-settings.js"></script>
+    <script type="text/javascript" src="../../lib/js/materialize.js"></script>
+    <script type="text/javascript" src="words.js"></script>
+    <style>
+        .m .col .select-wrapper+label {
+            top: 100%;
+        }
+
+        .m .input-field>label {
+            top: 7px;
+            color: #9e9e9e;
+        }
+
+        .device-table-container {
+            margin-top: 20px;
+            min-height: 200px;
+            background: #fff;
+        }
+
+        .table-values th,
+        .table-values td {
+            padding: 8px 10px !important;
+        }
+
+        .table-values th {
+            background-color: #eceff1;
+            color: #455a64;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 11px;
+        }
+
+        .btn-toolbar {
+            display: flex;
+            gap: 12px;
+            margin: 20px 0;
+            padding: 0 10px;
+        }
+
+        .btn-discover {
+            background-color: #26a69a !important;
+        }
+
+        .header-logo {
+            align-items: center;
+            display: flex;
+            padding: 15px 0;
+            border-bottom: 1px solid #e0e0e0;
+            margin-bottom: 10px;
+            background: #fafafa;
+        }
+
+        .header-title {
+            font-size: 22px;
+            font-weight: 300;
+            color: #424242;
+            margin-left: 15px;
+        }
+        
+        /* Fix for when icons don't load or look weird */
+        .material-icons {
+            vertical-align: middle;
+            line-height: 1;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="m adapter-container">
+
+        <!-- Banner is hidden by user for now -->
+
+        <!-- Header -->
+        <div class="row header-logo" style="margin-left: 0; margin-right: 0;">
+            <div class="col s2 m1">
+                <img src="yeelight.png" class="logo" style="width: 48px; border-radius: 4px;">
+            </div>
+            <div class="col s10 m11">
+                <span class="header-title translate">Yeelight LAN Direct Settings</span>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col s12">
+                <div class="btn-toolbar" style="margin-top: 10px;">
+                    <a class="waves-effect waves-light btn table-button-add blue-grey lighten-1">
+                        <span class="translate">Add device</span>
+                    </a>
+                    <a class="waves-effect waves-light btn btn-discover" id="discover">
+                        <span class="translate">Discover</span>
+                    </a>
+                </div>
+
+                <div id="devices" class="device-table-container admin-content">
+                    <div class="table-values-div" style="overflow: auto;">
+                        <table class="table-values highlight responsive-table">
+                            <thead>
+                                <tr>
+                                    <th data-name="enabled" data-type="checkbox" style="width: 40px" class="translate">Enabled</th>
+                                    <th data-name="id" style="width: 180px" class="translate">Device ID</th>
+                                    <th data-name="ip" style="width: 180px" class="translate">IP Address</th>
+                                    <th data-name="port" data-default="55443" style="width: 80px" class="translate">Port</th>
+                                    <th data-name="model" style="width: 100px" class="translate">Model</th>
+                                    <th data-name="name" class="translate">Name</th>
+                                    <th data-buttons="delete" style="width: 40px"></th>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+
+    </div>
+    <script>
+        var devices = [];
+
+        function load(settings, onChange) {
+            if (!settings) return;
+
+            // Загружаем чекбоксы и поля, если они есть глобально
+            $('.value').each(function () {
+                var $key = $(this);
+                var id = $key.attr('id');
+                if ($key.attr('type') === 'checkbox') {
+                    $key.prop('checked', settings[id]).on('change', () => onChange());
+                } else {
+                    $key.val(settings[id]).on('change', () => onChange()).on('keyup', () => onChange());
+                }
+            });
+
+            // Инициализация таблицы устройств
+            devices = settings.devices || [];
+            values2table('devices', devices, onChange);
+
+            // Обработчик кнопки поиска (Discovery)
+            $('#discover').click(function () {
+                var btn = $(this);
+                btn.addClass('disabled');
+
+                // Чтобы показать UI, что пошел поиск, меняем текст (здесь берем сырой перевод из words.js если нужно)
+                var originalHtml = btn.html();
+                btn.html('<i class="material-icons left">loop</i><span class="translate">Discovering...</span>');
+                if (typeof translateAll === 'function') translateAll();
+
+                sendTo(null, 'discover', null, function (list) {
+                    btn.removeClass('disabled').html(originalHtml);
+
+                    if (list && list.length > 0) {
+                        var added = 0;
+                        list.forEach(function (d) {
+                            if (!d.id) return; // Пропускаем кривые ответы
+                            // Ищем по уникальному ID (или IP как fallback для старых конфигураций)
+                            var existing = devices.find(x => x.id === d.id || x.ip === d.ip);
+                            if (!existing) {
+                                devices.push({
+                                    enabled: true,
+                                    id: d.id,
+                                    name: d.name || 'Yeelight',
+                                    ip: d.ip,
+                                    model: d.model || 'unknown',
+                                    port: d.port || 55443
+                                });
+                                added++;
+                            } else {
+                                // Если лампа уже есть, обновляем ей IP в интерфейсе (DHCP сработал)
+                                if (existing.ip !== d.ip) {
+                                    existing.ip = d.ip;
+                                    existing.model = d.model || existing.model;
+                                    added++;
+                                }
+                            }
+                        });
+
+                        // Перерисовываем таблицу, если были изменения
+                        if (added > 0) {
+                            values2table('devices', devices, onChange);
+                            M.toast({ html: systemDictionary['Found devices:'][systemLang] + added, displayLength: 3000 });
+                            onChange();
+                        } else {
+                            M.toast({ html: systemDictionary['No new devices found'][systemLang], displayLength: 3000 });
+                        }
+                    } else {
+                        M.toast({ html: systemDictionary['No new devices found'][systemLang], displayLength: 3000 });
+                    }
+                });
+            });
+
+            onChange(false);
+            if (M) M.updateTextFields();
+        }
+
+        function save(callback) {
+            var obj = {};
+            // Если есть главные настройки вне таблицы
+            $('.value').each(function () {
+                var $this = $(this);
+                if ($this.attr('type') === 'checkbox') {
+                    obj[$this.attr('id')] = $this.prop('checked');
+                } else {
+                    obj[$this.attr('id')] = $this.val();
+                }
+            });
+            // Сохраняем значения таблицы
+            obj.devices = table2values('devices');
+            callback(obj);
+        }
+    </script>
+</body>
+
+</html>

@@ -5,8 +5,10 @@
 const dgram = require('dgram');
 
 function yeelightDiscover(timeoutMs = 3000) {
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
         const sock = dgram.createSocket('udp4');
+        const _log = typeof log === 'function' ? log : console.log;
+
         const msg =
             'M-SEARCH * HTTP/1.1\r\n' +
             'HOST: 239.255.255.250:1982\r\n' +
@@ -16,28 +18,60 @@ function yeelightDiscover(timeoutMs = 3000) {
 
         const results = [];
 
+        // Cache the parser
+        let parser;
+        try {
+            parser = typeof parseDiscoveryText === 'function'
+                ? parseDiscoveryText
+                : require('./YeelightCapabilities.js').parseDiscoveryText;
+        } catch (e) {
+            _log(`[YeelightDetect] Could not load parser: ${e.message}`, 'warn');
+        }
+
+        sock.on('error', (err) => {
+            _log(`[YeelightDetect] Socket error: ${err.message}`, 'error');
+            sock.close();
+            reject(err);
+        });
+
         sock.on('message', (buf, rinfo) => {
             const text = buf.toString('utf8');
+            _log(`\n[YeelightDetect] === RAW GUTS FROM ${rinfo.address}:${rinfo.port} ===\n${text}\n==============================================`);
+            
             try {
-                // Use capabilities parser if available (local mode)
-                const parser = typeof parseDiscoveryText === 'function'
-                    ? parseDiscoveryText
-                    : require('./YeelightCapabilities.js').parseDiscoveryText;
-                const info = parser(text);
-                if (info.ip) results.push(info);
+                if (parser) {
+                    const info = parser(text);
+                    if (info && info.ip && info.id) {
+                        const isDuplicate = results.some(r => r.id === info.id);
+                        if (!isDuplicate) {
+                            _log(`[YeelightDetect] Found Device: ${info.ip} (id: ${info.id}, model: ${info.model})`);
+                            results.push(info);
+                        }
+                    } else {
+                        _log(`[YeelightDetect] Parser failed to extract mandatory fields (IP/ID) from message.`);
+                    }
+                }
             } catch (e) {
-                // Fallback: raw result (ioBroker without capabilities module)
-                results.push({ from: `${rinfo.address}:${rinfo.port}`, text });
+                _log(`[YeelightDetect] Internal Parse Error: ${e.message}`, 'warn');
             }
         });
 
         sock.bind(() => {
-            sock.setBroadcast(true);
-            sock.setMulticastTTL(128);
-            sock.send(Buffer.from(msg, 'utf8'), 1982, '239.255.255.250');
+            _log(`[YeelightDetect] Socket bound, sending M-SEARCH...`);
+            try {
+                sock.setBroadcast(true);
+                sock.setMulticastTTL(128);
+                sock.send(Buffer.from(msg, 'utf8'), 1982, '239.255.255.250', (err) => {
+                    if (err) _log(`[YeelightDetect] Send error: ${err.message}`, 'error');
+                    else _log(`[YeelightDetect] M-SEARCH packet sent.`);
+                });
+            } catch (e) {
+                _log(`[YeelightDetect] Error during setup: ${e.message}`, 'error');
+            }
         });
 
         setTimeout(() => {
+            _log(`[YeelightDetect] Discovery timeout reached. Total found: ${results.length}`);
             sock.close();
             resolve(results);
         }, timeoutMs);

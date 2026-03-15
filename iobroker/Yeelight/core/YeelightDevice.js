@@ -28,11 +28,11 @@ class YeelightDevice {
         // wrap: true = циклический (hue 359+1→0), false = clamp (bright 100+1→100)
         // companion: для HSV — при изменении hue нужно знать sat и наоборот
         this.INCREMENTS = {
-            bright:    { step: 10,  min: 1,    max: 100,  wrap: false, method: 'set_bright' },
-            ct:        { step: 200, min: 2700, max: 6500, wrap: false, method: 'set_ct_abx' },
-            hue:       { step: 30,  min: 0,    max: 359,  wrap: true,  method: 'set_hsv', companion: 'sat', companionDefault: 100, companionMin: 0, companionMax: 100 },
-            sat:       { step: 10,  min: 0,    max: 100,  wrap: false, method: 'set_hsv', companion: 'hue', companionDefault: 0,   companionMin: 0, companionMax: 359, companionFirst: true },
-            bg_bright: { step: 10,  min: 1,    max: 100,  wrap: false, method: 'bg_set_bright' },
+            bright: { step: 10, min: 1, max: 100, wrap: false, method: 'set_bright' },
+            ct: { step: 200, min: 2700, max: 6500, wrap: false, method: 'set_ct_abx' },
+            hue: { step: 30, min: 0, max: 359, wrap: true, method: 'set_hsv', companion: 'sat', companionDefault: 100, companionMin: 0, companionMax: 100 },
+            sat: { step: 10, min: 0, max: 100, wrap: false, method: 'set_hsv', companion: 'hue', companionDefault: 0, companionMin: 0, companionMax: 359, companionFirst: true },
+            bg_bright: { step: 10, min: 1, max: 100, wrap: false, method: 'bg_set_bright' },
         };
 
         this.cmdId = 1;
@@ -42,9 +42,10 @@ class YeelightDevice {
         // global.discoveredDevices is populated by panel-server.js before Run.js is loaded.
         // In ioBroker (no discovery) caps = {} → all commands / all props included.
         const _disc = (typeof global !== 'undefined' && global.discoveredDevices) ? global.discoveredDevices[host] : null;
-        this.caps  = (_disc && _disc.caps) || {};
+        this.caps = (_disc && _disc.caps) || {};
         this.model = (_disc && _disc.model) || '';
-        if (_disc) this.logInfo(`Model: ${this.model}  caps: ${JSON.stringify(this.caps)}`);
+        this.ID = (_disc && _disc.id) || '';
+        if (_disc) this.logInfo(`Model: ${this.model}  ID: ${this.ID}  caps: ${JSON.stringify(this.caps)}`);
 
         // --- Dynamic GET_PROP_KEYS based on caps ---
         this.GET_PROP_KEYS = this._buildGetPropKeys();
@@ -52,27 +53,27 @@ class YeelightDevice {
         this.BOOL_PROPS = new Set(['power', 'main_power', 'bg_power']);
 
         this.PROP_META = {
-            power:        { type: 'boolean', role: 'switch' },
-            main_power:   { type: 'boolean', role: 'switch' },
-            bg_power:     { type: 'boolean', role: 'switch' },
-            active_mode:  { type: 'number',  role: 'state' },
-            bright:       { type: 'number',  role: 'level.dimmer' },
-            active_bright:{ type: 'number',  role: 'level.dimmer' },
-            ct:           { type: 'number',  role: 'level.color.temperature' },
-            bg_bright:    { type: 'number',  role: 'level.dimmer' },
-            bg_ct:        { type: 'number',  role: 'level.color.temperature' },
-            bg_lmode:     { type: 'number',  role: 'state' },
-            nl_br:        { type: 'number',  role: 'level.dimmer' },
-            name:         { type: 'string',  role: 'info.name' },
-            
-            delayoff:     { type: 'number',  role: 'level.timer' },
-            music_on:     { type: 'boolean', role: 'switch' },
-            scene:        { type: 'string',  role: 'text' },
-            adjust_bright:{ type: 'number',  role: 'state' },
-            adjust_ct:    { type: 'number',  role: 'state' },
-            adjust_color: { type: 'number',  role: 'state' },
-            bg_adjust_bright:{ type: 'number', role: 'state' },
-            bg_adjust_ct:    { type: 'number', role: 'state' },
+            power: { type: 'boolean', role: 'switch' },
+            main_power: { type: 'boolean', role: 'switch' },
+            bg_power: { type: 'boolean', role: 'switch' },
+            active_mode: { type: 'number', role: 'state' },
+            bright: { type: 'number', role: 'level.dimmer' },
+            active_bright: { type: 'number', role: 'level.dimmer' },
+            ct: { type: 'number', role: 'level.color.temperature' },
+            bg_bright: { type: 'number', role: 'level.dimmer' },
+            bg_ct: { type: 'number', role: 'level.color.temperature' },
+            bg_lmode: { type: 'number', role: 'state' },
+            nl_br: { type: 'number', role: 'level.dimmer' },
+            name: { type: 'string', role: 'info.name' },
+
+            delayoff: { type: 'number', role: 'level.timer' },
+            music_on: { type: 'boolean', role: 'switch' },
+            scene: { type: 'string', role: 'text' },
+            adjust_bright: { type: 'number', role: 'state' },
+            adjust_ct: { type: 'number', role: 'state' },
+            adjust_color: { type: 'number', role: 'state' },
+            bg_adjust_bright: { type: 'number', role: 'state' },
+            bg_adjust_ct: { type: 'number', role: 'state' },
             bg_adjust_color: { type: 'number', role: 'state' },
         };
 
@@ -81,7 +82,7 @@ class YeelightDevice {
 
         this.logInfo('Init net');
         this.yNet = new YeelightNet(this.HOST, this.PORT, {
-            onLine:   line           => this.handleLine(line),
+            onLine: line => this.handleLine(line),
             onStatus: (status, msg) => this.onNetStatus(status, msg),
             interval: 150,
         });
@@ -93,16 +94,16 @@ class YeelightDevice {
     /** Build the list of properties to fetch via get_prop based on what the lamp supports. */
     _buildGetPropKeys() {
         const caps = this.caps;
-        const all  = !caps || Object.keys(caps).length === 0;
+        const all = !caps || Object.keys(caps).length === 0;
         const keys = ['power', 'bright', 'active_mode', 'name'];
-        if (all || caps.hasCT)    keys.push('ct');
-        if (all || caps.hasHSV)   keys.push('hue', 'sat');
-        if (all || caps.hasBG)    keys.push('bg_power', 'bg_bright', 'bg_lmode');
+        if (all || caps.hasCT) keys.push('ct');
+        if (all || caps.hasHSV) keys.push('hue', 'sat');
+        if (all || caps.hasBG) keys.push('bg_power', 'bg_bright', 'bg_lmode');
         if (all || caps.hasBGRGB) keys.push('bg_rgb');
-        if (all || caps.hasBGCT)  keys.push('bg_ct');
+        if (all || caps.hasBGCT) keys.push('bg_ct');
         // nl_br (nightlight brightness) - include if flow/night supported or all
-        if (all || caps.hasFlow)  keys.push('nl_br');
-        if (all || caps.hasCron)  keys.push('delayoff');
+        if (all || caps.hasFlow) keys.push('nl_br');
+        if (all || caps.hasCron) keys.push('delayoff');
         if (all || caps.hasMusic) keys.push('music_on');
         return keys;
     }
@@ -112,8 +113,8 @@ class YeelightDevice {
     // -------------------------------------------------------------------------
 
     init() {
-        this.ensureState(`${this.BASE}._connected`,  { name: 'connected',   type: 'number' });
-        this.ensureState(`${this.BASE}._last_error`, { name: 'last_error',  type: 'string' });
+        this.ensureState(`${this.BASE}._connected`, { name: 'connected', type: 'number' });
+        this.ensureState(`${this.BASE}._last_error`, { name: 'last_error', type: 'string' });
         this.logDebug('initButtons...');
         this.initButtons();
         this.logDebug('initSubscriptions...');
@@ -193,8 +194,8 @@ class YeelightDevice {
         if (k === 'flow_params' && typeof v === 'string') {
             const parsed = parseFlowParams(v);
             if (parsed) {
-                this.safeSetState('flow.count',      parsed.count);
-                this.safeSetState('flow.action',     parsed.action);
+                this.safeSetState('flow.count', parsed.count);
+                this.safeSetState('flow.action', parsed.action);
                 this.safeSetState('flow.steps_json', parsed.steps);
                 this.safeSetState('flow.parse_error', null);
                 const newCount = parsed.steps.length;
@@ -226,10 +227,10 @@ class YeelightDevice {
 
     ensureState(id, common) {
         createState(id, common?.def ?? null, {
-            name:  common?.name  ?? id,
-            type:  common?.type  ?? 'mixed',
-            role:  common?.role  ?? 'state',
-            read:  true,
+            name: common?.name ?? id,
+            type: common?.type ?? 'mixed',
+            role: common?.role ?? 'state',
+            read: true,
             write: true,
         });
     }
@@ -254,10 +255,10 @@ class YeelightDevice {
     // Утилиты — делегируем в YeelightUtils.js
     // -------------------------------------------------------------------------
 
-    coerceValue(v)              { return this.COERCE_NUMBERS ? coerceValue(v) : v; }
-    normalizeProp(stateId, v)   { return this.BOOL_PROPS.has(stateId) ? normalizeBoolStrict(v) : v; }
-    clampInt(v, min, max)       { return clampInt(v, min, max); }
-    boolToYeelightPower(v)      { return boolToYeelightPower(v); }
+    coerceValue(v) { return this.COERCE_NUMBERS ? coerceValue(v) : v; }
+    normalizeProp(stateId, v) { return this.BOOL_PROPS.has(stateId) ? normalizeBoolStrict(v) : v; }
+    clampInt(v, min, max) { return clampInt(v, min, max); }
+    boolToYeelightPower(v) { return boolToYeelightPower(v); }
 
     // Delegated from YeelightFlowParser.js
     parseFlowParamsForStartCf(v) { return parseFlowParamsForStartCf(v); }
@@ -273,9 +274,9 @@ class YeelightDevice {
             return;
         }
         this.safeSetState(`${base}.duration`, step.duration);
-        this.safeSetState(`${base}.mode`,     step.mode);
-        this.safeSetState(`${base}.value`,    step.value);
-        this.safeSetState(`${base}.bright`,   step.bright);
+        this.safeSetState(`${base}.mode`, step.mode);
+        this.safeSetState(`${base}.value`, step.value);
+        this.safeSetState(`${base}.bright`, step.bright);
     }
 
     // -------------------------------------------------------------------------
@@ -317,7 +318,7 @@ class YeelightDevice {
                 }
                 const cmd = await builder(obj.state.val);
                 if (!cmd) return;
-                if (cmd.method)   this.sendYeelight(cmd.method, cmd.params);
+                if (cmd.method) this.sendYeelight(cmd.method, cmd.params);
                 else if (cmd.jsMethod) cmd.jsMethod();
             } catch (e) {
                 this.logWarn(`Subscription error for ${stateName}: ${e.message}`);
@@ -352,22 +353,22 @@ class YeelightDevice {
         this.sendYeelight('bg_set_power', [boolToYeelightPower(power), effect, duration]);
     }
 
-    yeelightOff()     { return this.yeelightSetPower('off'); }
-    yeelightOnNormal(){ return this.yeelightSetPower('on', 0); }
-    yeelightOnCT()    { return this.yeelightSetPower('on', 1); }
-    yeelightOnRGB()   { return this.yeelightSetPower('on', 2); }
-    yeelightOnHSV()   { return this.yeelightSetPower('on', 3); }
-    yeelightOnFlow()  { return this.yeelightSetPower('on', 4); }
+    yeelightOff() { return this.yeelightSetPower('off'); }
+    yeelightOnNormal() { return this.yeelightSetPower('on', 0); }
+    yeelightOnCT() { return this.yeelightSetPower('on', 1); }
+    yeelightOnRGB() { return this.yeelightSetPower('on', 2); }
+    yeelightOnHSV() { return this.yeelightSetPower('on', 3); }
+    yeelightOnFlow() { return this.yeelightSetPower('on', 4); }
     yeelightOnNight() { return this.yeelightSetPower('on', 5); }
 
-    yeelightToggle()     { this.sendYeelight('toggle', []); }
-    yeelightDevToggle()  { this.sendYeelight('dev_toggle', []); }
+    yeelightToggle() { this.sendYeelight('toggle', []); }
+    yeelightDevToggle() { this.sendYeelight('dev_toggle', []); }
     yeelightSetDefault() { this.sendYeelight('set_default', []); }
 
-    yeelightBgOn(effect = this.YEELIGHT_EFFECT, duration = this.YEELIGHT_DURATION_MS)  { this.yeelightSetBgPower('on',  effect, duration); }
+    yeelightBgOn(effect = this.YEELIGHT_EFFECT, duration = this.YEELIGHT_DURATION_MS) { this.yeelightSetBgPower('on', effect, duration); }
     yeelightBgOff(effect = this.YEELIGHT_EFFECT, duration = this.YEELIGHT_DURATION_MS) { this.yeelightSetBgPower('off', effect, duration); }
 
-    yeelightBgToggle()     { this.sendYeelight('bg_toggle', []); }
+    yeelightBgToggle() { this.sendYeelight('bg_toggle', []); }
     yeelightBgSetDefault() { this.sendYeelight('bg_set_default', []); }
 
     // -------------------------------------------------------------------------
@@ -418,8 +419,8 @@ class YeelightDevice {
     // -------------------------------------------------------------------------
 
     logDebug(msg) { if (this.LOG_RAW) log(`[YeelightDevice ${this.HOST}] ${msg}`, 'info'); }
-    logInfo(msg)  { log(`[YeelightDevice ${this.HOST}] ${msg}`, 'info'); }
-    logWarn(msg)  { log(`[YeelightDevice ${this.HOST}] ${msg}`, 'warn'); }
+    logInfo(msg) { log(`[YeelightDevice ${this.HOST}] ${msg}`, 'info'); }
+    logWarn(msg) { log(`[YeelightDevice ${this.HOST}] ${msg}`, 'warn'); }
     logError(msg) { log(`[YeelightDevice ${this.HOST}] ${msg}`, 'error'); }
 }
 

@@ -1,0 +1,68 @@
+{
+  "common": {
+    "name": "yeelight-lan-direct",
+    "version": "0.1.0",
+    "news": {
+      "0.1.0": {
+        "en": "Initial release of Yeelight LAN Direct",
+        "ru": "Первый выпуск Yeelight LAN Direct"
+      }
+    },
+    "titleLang": {
+      "en": "Yeelight LAN Direct",
+      "ru": "Yeelight LAN Direct"
+    },
+    "desc": {
+      "en": "Advanced direct TCP control for Yeelight/Mi devices with incremental steps",
+      "ru": "Прямое TCP управление для Yeelight/Mi с инкрементальными шагами"
+    },
+    "authors": [
+      "User"
+    ],
+    "keywords": [
+      "yeelight",
+      "smart light",
+      "iot"
+    ],
+    "license": "MIT",
+    "platform": "Javascript/Node.js",
+    "main": "main.js",
+    "icon": "yeelight.png",
+    "type": "lighting",
+    "mode": "daemon",
+    "materialize": true,
+    "compact": true,
+    "preserveSettings": ["devices"],
+    "dependencies": [
+      {
+        "js-controller": ">=5.0.0"
+      }
+    ]
+  },
+  "native": {
+    "devices": []
+  },
+  "instanceObjects": [
+    {
+      "_id": "info",
+      "type": "channel",
+      "common": {
+        "name": "Information"
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.connection",
+      "type": "state",
+      "common": {
+        "role": "indicator.connected",
+        "name": "Device connection status",
+        "type": "boolean",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    }
+  ]
+}

@@ -131,36 +131,8 @@ function buildDynamicProfiles() {
 }
 
 // --- Auto-launch Chrome ---
-function launchChrome(url) {
-    const { spawn } = require('child_process');
-    const os = require('os');
+const { launchChrome } = require('../debug/browser-utils.js');
 
-    const chromePaths = [
-        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-        process.env.LOCALAPPDATA + '\\Google\\Chrome\\Application\\chrome.exe',
-    ];
-
-    const chromePath = chromePaths.find(p => {
-        try { fs.accessSync(p); return true; } catch { return false; }
-    });
-
-    if (!chromePath) {
-        log('[Panel] Chrome not found — open http://localhost:3000 manually', 'warn');
-        return;
-    }
-
-    const profileDir = path.join(os.tmpdir(), 'yeelight-panel-chrome-profile');
-    spawn(chromePath, [
-        `--user-data-dir=${profileDir}`,
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--new-window',
-        url,
-    ], { detached: true, stdio: 'ignore' }).unref();
-
-    log(`[Panel] Chrome opened: ${url}`);
-}
 
 // --- Main startup sequence ---
 log('[Panel] Starting SSDP discovery (2 sec)...');

@@ -1,0 +1,21 @@
+{
+  "name": "iobroker.yeelight-lan-direct",
+  "version": "0.1.0",
+  "description": "Professional direct TCP control for Yeelight & Mi lamps",
+  "author": "User",
+  "license": "MIT",
+  "main": "main.js",
+  "repository": {
+    "type": "git",
+    "url": ""
+  },
+  "dependencies": {
+    "@iobroker/adapter-core": "^3.1.6"
+  },
+  "devDependencies": {
+    "@TYPES/node": "^20.0.0"
+  },
+  "scripts": {
+    "test": "node debug/verify_inc.js"
+  }
+}
