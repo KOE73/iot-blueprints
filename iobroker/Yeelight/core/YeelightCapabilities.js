@@ -84,8 +84,24 @@ function buildProfile(caps) {
     
     buttons.push({ label: 'OFF', action: 'yeelightOff', cls: 'btn-off' });
 
+    // ─── Инкрементальные кнопки ──────────────────────────────────────────
+    // prop + dir → panel UI вызывает cmd(dev, 'adjustProp', [prop, dir])
+    const incButtons = [];
+    incButtons.push({ label: 'Bright +', prop: 'bright', dir: 1 });
+    incButtons.push({ label: 'Bright −', prop: 'bright', dir: -1 });
+    if (caps.hasCT) {
+        incButtons.push({ label: 'CT +',  prop: 'ct', dir: 1 });
+        incButtons.push({ label: 'CT −',  prop: 'ct', dir: -1 });
+    }
+    if (caps.hasHSV) {
+        incButtons.push({ label: 'Hue ↻', prop: 'hue', dir: 1 });
+        incButtons.push({ label: 'Hue ↺', prop: 'hue', dir: -1 });
+        incButtons.push({ label: 'Sat +', prop: 'sat', dir: 1 });
+        incButtons.push({ label: 'Sat −', prop: 'sat', dir: -1 });
+    }
 
-    const profile = { sliders, buttons };
+
+    const profile = { sliders, buttons, incButtons };
 
     if (caps.hasBG) {
         profile.bgSliders = [SL.bgBright];

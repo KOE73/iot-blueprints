@@ -24,6 +24,17 @@ class YeelightDevice {
         this.LOG_RAW = true;
         this.COERCE_NUMBERS = true;
 
+        // --- Incremental control config ---
+        // wrap: true = циклический (hue 359+1→0), false = clamp (bright 100+1→100)
+        // companion: для HSV — при изменении hue нужно знать sat и наоборот
+        this.INCREMENTS = {
+            bright:    { step: 10,  min: 1,    max: 100,  wrap: false, method: 'set_bright' },
+            ct:        { step: 200, min: 2700, max: 6500, wrap: false, method: 'set_ct_abx' },
+            hue:       { step: 30,  min: 0,    max: 359,  wrap: true,  method: 'set_hsv', companion: 'sat', companionDefault: 100, companionMin: 0, companionMax: 100 },
+            sat:       { step: 10,  min: 0,    max: 100,  wrap: false, method: 'set_hsv', companion: 'hue', companionDefault: 0,   companionMin: 0, companionMax: 359, companionFirst: true },
+            bg_bright: { step: 10,  min: 1,    max: 100,  wrap: false, method: 'bg_set_bright' },
+        };
+
         this.cmdId = 1;
         this.lastFlowStepsCount = 0;
 
@@ -358,6 +369,49 @@ class YeelightDevice {
 
     yeelightBgToggle()     { this.sendYeelight('bg_toggle', []); }
     yeelightBgSetDefault() { this.sendYeelight('bg_set_default', []); }
+
+    // -------------------------------------------------------------------------
+    // Инкрементальное управление (adjustProp)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Универсальный инкремент/декремент любого свойства из this.INCREMENTS.
+     * @param {string} prop       — имя свойства ('bright', 'hue', 'ct', ...)
+     * @param {number} direction  — +1 (увеличить) или -1 (уменьшить)
+     */
+    async adjustProp(prop, direction) {
+        const cfg = this.INCREMENTS[prop];
+        if (!cfg) { this.logWarn(`adjustProp: unknown prop "${prop}"`); return; }
+
+        const state = await getStateAsync(`${this.BASE}.${prop}`);
+        let current = (state?.val !== null && state?.val !== undefined) ? Number(state.val) : cfg.min;
+        let next = current + cfg.step * direction;
+
+        if (cfg.wrap) {
+            const range = cfg.max - cfg.min + 1;
+            next = ((next - cfg.min) % range + range) % range + cfg.min;
+        } else {
+            next = clampInt(next, cfg.min, cfg.max);
+        }
+        if (next === null) return;
+
+        // Для HSV: нужно читать companion-значение (sat при изменении hue и наоборот)
+        if (cfg.companion) {
+            const compState = await getStateAsync(`${this.BASE}.${cfg.companion}`);
+            const comp = compState?.val !== null ? clampInt(compState.val, cfg.companionMin, cfg.companionMax) : cfg.companionDefault;
+            if (cfg.companionFirst) {
+                // sat изменяется — params: [hue, sat, effect, duration]
+                this.sendYeelight(cfg.method, [comp, next, this.YEELIGHT_EFFECT, this.YEELIGHT_DURATION_MS]);
+            } else {
+                // hue изменяется — params: [hue, sat, effect, duration]
+                this.sendYeelight(cfg.method, [next, comp, this.YEELIGHT_EFFECT, this.YEELIGHT_DURATION_MS]);
+            }
+        } else {
+            this.sendYeelight(cfg.method, [next, this.YEELIGHT_EFFECT, this.YEELIGHT_DURATION_MS]);
+        }
+
+        this.logDebug(`adjustProp ${prop} ${direction > 0 ? '+' : ''}${cfg.step}: ${current} → ${next}`);
+    }
 
     // -------------------------------------------------------------------------
     // Логирование

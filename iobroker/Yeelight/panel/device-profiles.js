@@ -30,6 +30,19 @@ const BTN = {
     bgOff:   { label: 'BG OFF',   action: 'yeelightBgOff', cls: 'btn-bg btn-off' },
 };
 
+const INC = {
+    brightUp:   { label: 'Bright +', prop: 'bright', dir: 1 },
+    brightDown: { label: 'Bright −', prop: 'bright', dir: -1 },
+    ctUp:       { label: 'CT +',     prop: 'ct',     dir: 1 },
+    ctDown:     { label: 'CT −',     prop: 'ct',     dir: -1 },
+    hueCW:      { label: 'Hue ↻',   prop: 'hue',    dir: 1 },
+    hueCCW:     { label: 'Hue ↺',   prop: 'hue',    dir: -1 },
+    satUp:      { label: 'Sat +',    prop: 'sat',    dir: 1 },
+    satDown:    { label: 'Sat −',    prop: 'sat',    dir: -1 },
+    bgBrUp:     { label: 'BG Br +',  prop: 'bg_bright', dir: 1 },
+    bgBrDown:   { label: 'BG Br −',  prop: 'bg_bright', dir: -1 },
+};
+
 const SL = {
     bright:    { id: 'bright',    label: 'Яркость',  method: 'set_bright',    min: 1,    max: 100 },
     ct:        { id: 'ct',        label: 'Темп-ра',  method: 'set_ct_abx',    min: 2700, max: 6500, suffix: 'K', rowClass: 'ct-track' },
@@ -46,6 +59,7 @@ const profiles = {
         bgRgb:     true,
         buttons:   [BTN.onCT, BTN.onNorm, BTN.onFlow, BTN.onNight, BTN.off],
         bgButtons: [BTN.bgOn, BTN.bgOff],
+        incButtons: [INC.brightUp, INC.brightDown, INC.ctUp, INC.ctDown, INC.bgBrUp, INC.bgBrDown],
     },
 
     // ─── Цветная лампа E27 (CT + RGB) ───────────────────────────────────────
@@ -53,6 +67,7 @@ const profiles = {
         label: 'Лампа CT+RGB',
         sliders:   [SL.bright, SL.ct],
         buttons:   [BTN.onCT, BTN.onNorm, BTN.onRGB, BTN.onNight, BTN.off],
+        incButtons: [INC.brightUp, INC.brightDown, INC.ctUp, INC.ctDown, INC.hueCW, INC.hueCCW],
     },
 
     // ─── Простая лампа (только яркость + CT) ────────────────────────────────
@@ -60,12 +75,14 @@ const profiles = {
         label: 'Лампа CT',
         sliders: [SL.bright, SL.ct],
         buttons: [BTN.onCT, BTN.onNorm, BTN.onNight, BTN.off],
+        incButtons: [INC.brightUp, INC.brightDown, INC.ctUp, INC.ctDown],
     },
 
     // ─── По умолчанию (для неизвестных ламп) ────────────────────────────────
     __default__: {
         sliders: [SL.bright],
         buttons: [BTN.onCT, BTN.onNorm, BTN.off],
+        incButtons: [INC.brightUp, INC.brightDown],
     },
 };
 

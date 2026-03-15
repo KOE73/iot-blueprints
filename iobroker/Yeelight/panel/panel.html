@@ -245,6 +245,38 @@ input[type=range]::-webkit-slider-thumb:active { transform: scale(1.3); }
   box-shadow: 0 0 12px rgba(255,170,0,0.15);
 }
 
+/* ─── Increment buttons ─── */
+.inc-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.5rem 0;
+}
+.inc-pair {
+  display: flex;
+  gap: 2px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.inc-pair .btn {
+  border-radius: 0;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.64rem;
+  min-width: 52px;
+  text-align: center;
+}
+.inc-pair .btn:first-child { border-radius: 9px 0 0 9px; }
+.inc-pair .btn:last-child  { border-radius: 0 9px 9px 0; }
+.btn.btn-inc {
+  border-color: rgba(168,130,255,0.3);
+  color: #c4a8ff;
+}
+.btn.btn-inc:hover {
+  background: rgba(168,130,255,0.15);
+  border-color: rgba(168,130,255,0.6);
+  box-shadow: 0 0 12px rgba(168,130,255,0.15);
+}
+
 /* ─── Empty state ─── */
 #empty {
   color: var(--muted);
@@ -274,6 +306,10 @@ let   profiles  = {};
 const HIDE_KEYS = new Set([
   '_last_props_json','_last_other_json','_last_seen_ts',
   'ON_CT','ON_NORMAL','ON_RGB','ON_HSV','ON_FLOW','ON_NIGHT','OFF','ON_BG','OFF_BG',
+  'TOGGLE','DEV_TOGGLE','SET_DEFAULT','BG_TOGGLE','BG_SET_DEFAULT',
+  'BRIGHT_UP','BRIGHT_DOWN','CT_UP','CT_DOWN',
+  'HUE_CW','HUE_CCW','SAT_UP','SAT_DOWN',
+  'BG_BRIGHT_UP','BG_BRIGHT_DOWN',
 ]);
 
 function parseId(id) {
@@ -309,11 +345,31 @@ function btnHTML(b, dev) {
   return `<button class="btn ${b.cls||''}" onclick="cmd('${dev}','${b.action}')">${b.label}</button>`;
 }
 
+function incBtnHTML(b, dev) {
+  return `<button class="btn btn-inc" onclick="cmd('${dev}','adjustProp',['${b.prop}',${b.dir}])">${b.label}</button>`;
+}
+
+function incGroupHTML(incButtons, dev) {
+  if (!incButtons || !incButtons.length) return '';
+  // Group pairs: each 2 consecutive buttons form a pair (up/down or cw/ccw)
+  let html = '';
+  for (let i = 0; i < incButtons.length; i += 2) {
+    const b1 = incButtons[i];
+    const b2 = incButtons[i + 1];
+    html += '<div class="inc-pair">';
+    html += incBtnHTML(b1, dev);
+    if (b2) html += incBtnHTML(b2, dev);
+    html += '</div>';
+  }
+  return html;
+}
+
 function buildCardHTML(dev, prof) {
   const sliders   = (prof.sliders   || []).map(s => sliderHTML(s, dev)).join('');
   const bgSliders = (prof.bgSliders || []).map(s => sliderHTML(s, dev)).join('');
   const buttons   = (prof.buttons   || []).map(b => btnHTML(b, dev)).join('');
   const bgButtons = (prof.bgButtons || []).map(b => btnHTML(b, dev)).join('');
+  const incBtns   = incGroupHTML(prof.incButtons || [], dev);
   const hasBg     = bgSliders || bgButtons || prof.bgRgb;
 
   return `
@@ -324,6 +380,7 @@ function buildCardHTML(dev, prof) {
 
   ${sliders ? `<div class="section-label">Основной свет</div>${sliders}` : ''}
   ${buttons ? `<div class="btn-group">${buttons}</div>` : ''}
+  ${incBtns ? `<div class="section-label">Управление ±</div><div class="inc-group">${incBtns}</div>` : ''}
 
   ${hasBg ? `
     <div class="section-label">Фоновый свет</div>

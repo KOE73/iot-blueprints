@@ -193,6 +193,18 @@ function buildTxMap(d, caps = {}) {
         };
     }
 
+    // ─── Инкрементальные кнопки (авто из d.INCREMENTS) ────────────────────────
+    if (d.INCREMENTS) {
+        for (const [prop, cfg] of Object.entries(d.INCREMENTS)) {
+            const upper = prop.toUpperCase();
+            // Для wrap-свойств (hue) используем CW/CCW, для остальных UP/DOWN
+            const upLabel   = cfg.wrap ? `${upper}_CW`   : `${upper}_UP`;
+            const downLabel = cfg.wrap ? `${upper}_CCW`  : `${upper}_DOWN`;
+            map[upLabel]   = { title: upLabel,   isButton: true, jsMethod: () => d.adjustProp(prop, +1) };
+            map[downLabel] = { title: downLabel, isButton: true, jsMethod: () => d.adjustProp(prop, -1) };
+        }
+    }
+
     return map;
 }
 
