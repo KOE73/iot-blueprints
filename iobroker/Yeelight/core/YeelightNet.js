@@ -1,3 +1,5 @@
+const _log = (typeof global !== 'undefined' && typeof global.log === 'function') ? global.log : console.log;
+
 class YeelightNet {
     constructor(host, port, opts = {}) {
         this.host = host;
@@ -19,13 +21,13 @@ class YeelightNet {
         if (this.stopped) return;
         this.cleanup();
 
-        log(`[YeelightNet] Connecting to ${this.host}:${this.port}...`);
+        _log(`[YeelightNet] Connecting to ${this.host}:${this.port}...`);
         this.socket = new (require('net').Socket)();
         this.socket.setKeepAlive(true, 10000);
         this.socket.setNoDelay(true);
 
         this.socket.on('connect', () => {
-            log('[YeelightNet] Connected');
+            _log('[YeelightNet] Connected');
             this.onStatus(1, 'Connected');
         });
 
@@ -40,7 +42,7 @@ class YeelightNet {
         });
 
         this.socket.on('error', err => {
-            log(`[YeelightNet] Socket error: ${err.message}`, 'warn');
+            _log(`[YeelightNet] Socket error: ${err.message}`, 'warn');
             this.onStatus(0, err.message);
         });
 
@@ -59,7 +61,7 @@ class YeelightNet {
         if (this.stopped) return false;
         const line = JSON.stringify({ id, method, params }) + '\r\n';
         this.queue.push(line);
-        log(`[YeelightNet] Pushed ${line}`);
+        _log(`[YeelightNet] Pushed ${line}`);
         this.processQueue();
         return true;
     }
@@ -73,7 +75,7 @@ class YeelightNet {
 
             const line = this.queue.shift();
             this.socket.write(line);
-            log(`[YeelightNet] Sending ${line}`);
+            _log(`[YeelightNet] Sending ${line}`);
             // Ждем завершения интервала (throttle)
             await new Promise(res => setTimeout(res, this.interval));
         }

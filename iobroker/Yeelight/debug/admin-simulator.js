@@ -131,6 +131,8 @@ const adminServer = http.createServer(async (req, res) => {
         res.end(`
             window.socket = { emit: () => {}, on: () => {} };
             window.instance = 0;
+            window.namespace = 'yeelight-lan-direct.0';
+            var namespace = 'yeelight-lan-direct.0';
             window.common = {};
             var systemDictionary = {};
             window.systemDictionary = systemDictionary;

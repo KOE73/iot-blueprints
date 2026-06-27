@@ -1,0 +1,32 @@
+# Secrets and credentials
+secrets.yaml
+*secret*.yaml
+.env
+*.env
+credentials.json
+auth.json
+
+# ESPHome specific
+.esphome/
+**/.esphome/
+*.bin
+*.elf
+*.map
+*.hex
+*.bin
+*.gz
+build/
+
+# Node.js / ioBroker
+node_modules/
+npm-debug.log
+
+# VSCode / IDE
+.vscode/
+*.swp
+*.swo
+.idea/
+
+# OS generated files
+.DS_Store
+Thumbs.db

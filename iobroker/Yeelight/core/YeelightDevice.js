@@ -10,6 +10,8 @@
  *   - clampInt, intToRgb, rgbToInt, normalizeBoolStrict,
  *     boolToYeelightPower, coerceValue             (YeelightUtils.js)
  */
+const _log = (typeof global !== 'undefined' && typeof global.log === 'function') ? global.log : console.log;
+
 class YeelightDevice {
     constructor(host, baseName, port = 55443) {
         // --- Настройки ---
@@ -418,10 +420,10 @@ class YeelightDevice {
     // Логирование
     // -------------------------------------------------------------------------
 
-    logDebug(msg) { if (this.LOG_RAW) log(`[YeelightDevice ${this.HOST}] ${msg}`, 'info'); }
-    logInfo(msg) { log(`[YeelightDevice ${this.HOST}] ${msg}`, 'info'); }
-    logWarn(msg) { log(`[YeelightDevice ${this.HOST}] ${msg}`, 'warn'); }
-    logError(msg) { log(`[YeelightDevice ${this.HOST}] ${msg}`, 'error'); }
+    logDebug(msg) { if (this.LOG_RAW) _log(`[YeelightDevice ${this.HOST}] ${msg}`, 'info'); }
+    logInfo(msg) { _log(`[YeelightDevice ${this.HOST}] ${msg}`, 'info'); }
+    logWarn(msg) { _log(`[YeelightDevice ${this.HOST}] ${msg}`, 'warn'); }
+    logError(msg) { _log(`[YeelightDevice ${this.HOST}] ${msg}`, 'error'); }
 }
 
 if (typeof module !== 'undefined') {

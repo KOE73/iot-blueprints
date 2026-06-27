@@ -7,7 +7,8 @@ const dgram = require('dgram');
 function yeelightDiscover(timeoutMs = 3000) {
     return new Promise((resolve, reject) => {
         const sock = dgram.createSocket('udp4');
-        const _log = typeof log === 'function' ? log : console.log;
+        // Надежно цепляем логгер ioBroker, который мы внедряем через global.log в main.js
+        const _log = (typeof global !== 'undefined' && typeof global.log === 'function') ? global.log : console.log;
 
         const msg =
             'M-SEARCH * HTTP/1.1\r\n' +
@@ -81,7 +82,7 @@ function yeelightDiscover(timeoutMs = 3000) {
 // ─── Standalone run (ioBroker compat) ────────────────────────────────────────
 if (typeof module === 'undefined' || require.main === module) {
     yeelightDiscover().then(res => {
-        const _log = typeof log === 'function' ? log : console.log;
+        const _log = (typeof global !== 'undefined' && typeof global.log === 'function') ? global.log : console.log;
         _log(`[Yeelight DISCOVERY] responses=${res.length}`, 'info');
         res.forEach(r => {
             if (r.model) {

@@ -1,8 +1,20 @@
 {
   "common": {
     "name": "yeelight-lan-direct",
-    "version": "0.1.0",
+    "version": "0.1.4",
     "news": {
+      "0.1.3": {
+        "en": "Enabled messagebox in io-package.json for sendTo support",
+        "ru": "Включен messagebox: true для поддержки sendTo из настроек"
+      },
+      "0.1.2": {
+        "en": "Fixed Discovery trigger in Admin UI and improved internal logging",
+        "ru": "Поправлен запуск Discovery из админки и улучшено ведение логов"
+      },
+      "0.1.1": {
+        "en": "Fixed logging and sendTo namespace in ioBroker environment",
+        "ru": "Починил логирование и вызов sendTo namespace внутри ioBroker"
+      },
       "0.1.0": {
         "en": "Initial release of Yeelight LAN Direct",
         "ru": "Первый выпуск Yeelight LAN Direct"
@@ -30,6 +42,7 @@
     "icon": "yeelight.png",
     "type": "lighting",
     "mode": "daemon",
+    "messagebox": true,
     "materialize": true,
     "compact": true,
     "preserveSettings": ["devices"],

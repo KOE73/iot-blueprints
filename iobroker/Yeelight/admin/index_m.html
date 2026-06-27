@@ -153,9 +153,15 @@
                 // Чтобы показать UI, что пошел поиск, меняем текст (здесь берем сырой перевод из words.js если нужно)
                 var originalHtml = btn.html();
                 btn.html('<i class="material-icons left">loop</i><span class="translate">Discovering...</span>');
-                if (typeof translateAll === 'function') translateAll();
+                // Надежный вызов: отправляем ровно нашему инстансу
+                var targetInstance = (typeof adapter !== 'undefined' && typeof instance !== 'undefined') 
+                    ? adapter + '.' + instance 
+                    : null;
+                
+                console.log("Discovery Target Instance:", targetInstance);
 
-                sendTo(null, 'discover', null, function (list) {
+                sendTo(targetInstance, 'discover', null, function (list) {
+                    console.log("Discovery Response from Backend:", list);
                     btn.removeClass('disabled').html(originalHtml);
 
                     if (list && list.length > 0) {
