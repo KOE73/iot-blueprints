@@ -4,11 +4,11 @@
 
 const dgram = require('dgram');
 
-function yeelightDiscover(timeoutMs = 3000) {
+function yeelightDiscover(timeoutMs = 3000, options = {}) {
     return new Promise((resolve, reject) => {
         const sock = dgram.createSocket('udp4');
-        // Надежно цепляем логгер ioBroker, который мы внедряем через global.log в main.js
-        const _log = (typeof global !== 'undefined' && typeof global.log === 'function') ? global.log : console.log;
+        // Logger injected by the caller (main.js → adapter.log); falls back to console.
+        const _log = (options && typeof options.log === 'function') ? options.log : console.log;
 
         const msg =
             'M-SEARCH * HTTP/1.1\r\n' +
@@ -57,19 +57,35 @@ function yeelightDiscover(timeoutMs = 3000) {
             }
         });
 
-        sock.bind(() => {
-            _log(`[YeelightDetect] Socket bound, sending M-SEARCH...`);
+        const interfaceAddress = options && typeof options.interfaceAddress === 'string'
+            ? options.interfaceAddress.trim()
+            : '';
+        const targetAddress = options && typeof options.targetAddress === 'string' && options.targetAddress.trim()
+            ? options.targetAddress.trim()
+            : '239.255.255.250';
+
+        const onSocketBound = () => {
+            _log(`[YeelightDetect] Socket bound, sending M-SEARCH to ${targetAddress}${interfaceAddress ? ` via ${interfaceAddress}` : ''}...`);
             try {
                 sock.setBroadcast(true);
+                if (interfaceAddress) {
+                    sock.setMulticastInterface(interfaceAddress);
+                }
                 sock.setMulticastTTL(128);
-                sock.send(Buffer.from(msg, 'utf8'), 1982, '239.255.255.250', (err) => {
+                sock.send(Buffer.from(msg, 'utf8'), 1982, targetAddress, (err) => {
                     if (err) _log(`[YeelightDetect] Send error: ${err.message}`, 'error');
                     else _log(`[YeelightDetect] M-SEARCH packet sent.`);
                 });
             } catch (e) {
                 _log(`[YeelightDetect] Error during setup: ${e.message}`, 'error');
             }
-        });
+        };
+
+        if (interfaceAddress) {
+            sock.bind({ address: interfaceAddress, port: 0 }, onSocketBound);
+        } else {
+            sock.bind(onSocketBound);
+        }
 
         setTimeout(() => {
             _log(`[YeelightDetect] Discovery timeout reached. Total found: ${results.length}`);

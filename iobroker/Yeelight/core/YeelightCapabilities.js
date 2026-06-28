@@ -48,6 +48,15 @@ function parseDiscoveryText(text) {
         model: get('model') || 'unknown',
         id: get('id') || `raw_${ip || fallbackIp}`,
         name: get('name') || '',
+        state: {
+            power: get('power') || '',
+            bright: get('bright') || '',
+            colorMode: get('color_mode') || '',
+            ct: get('ct') || '',
+            rgb: get('rgb') || '',
+            hue: get('hue') || '',
+            sat: get('sat') || '',
+        },
         support,
     };
     info.caps = buildCaps(info.support);

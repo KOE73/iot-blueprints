@@ -40,13 +40,13 @@ function buildTxMap(d, caps = {}) {
         map.ON_HSV = { title: 'ON_HSV', isButton: true, jsMethod: () => d.yeelightOnHSV() };
         map.hue = async val => {
             const hue = d.clampInt(val, 0, 359);
-            const satState = await getStateAsync(`${d.BASE}.sat`);
+            const satState = await d.getStateAsync(`${d.BASE}.sat`);
             const sat = satState?.val !== null ? d.clampInt(satState.val, 0, 100) : d.HSV_DEFAULT_SAT;
             return { method: 'set_hsv', params: [hue, sat, d.YEELIGHT_EFFECT, d.YEELIGHT_DURATION_MS] };
         };
         map.sat = async val => {
             const sat = d.clampInt(val, 0, 100);
-            const hueState = await getStateAsync(`${d.BASE}.hue`);
+            const hueState = await d.getStateAsync(`${d.BASE}.hue`);
             const hue = hueState?.val !== null ? d.clampInt(hueState.val, 0, 359) : d.HSV_DEFAULT_HUE;
             return { method: 'set_hsv', params: [hue, sat, d.YEELIGHT_EFFECT, d.YEELIGHT_DURATION_MS] };
         };
@@ -158,13 +158,13 @@ function buildTxMap(d, caps = {}) {
     if (has('hasBGHSV')) {
         map.bg_hue = async val => {
             const hue = d.clampInt(val, 0, 359);
-            const st  = await getStateAsync(`${d.BASE}.bg_sat`);
+            const st  = await d.getStateAsync(`${d.BASE}.bg_sat`);
             const sat = st?.val !== null ? d.clampInt(st.val, 0, 100) : 100;
             return { method: 'bg_set_hsv', params: [hue, sat, d.YEELIGHT_EFFECT, d.YEELIGHT_DURATION_MS] };
         };
         map.bg_sat = async val => {
             const sat    = d.clampInt(val, 0, 100);
-            const hState = await getStateAsync(`${d.BASE}.bg_hue`);
+            const hState = await d.getStateAsync(`${d.BASE}.bg_hue`);
             const hue    = hState?.val !== null ? d.clampInt(hState.val, 0, 359) : 0;
             return { method: 'bg_set_hsv', params: [hue, sat, d.YEELIGHT_EFFECT, d.YEELIGHT_DURATION_MS] };
         };
@@ -194,8 +194,13 @@ function buildTxMap(d, caps = {}) {
     }
 
     // ─── Инкрементальные кнопки (авто из d.INCREMENTS) ────────────────────────
+    // Гейтим по возможностям лампы, чтобы не плодить лишние объекты (bg_bright у
+    // лампы без фона, ct у mono-лампы и т.д.).
+    const INC_CAP = { bright: null, ct: 'hasCT', hue: 'hasHSV', sat: 'hasHSV', bg_bright: 'hasBG' };
     if (d.INCREMENTS) {
         for (const [prop, cfg] of Object.entries(d.INCREMENTS)) {
+            const capFlag = INC_CAP[prop];
+            if (capFlag && !has(capFlag)) continue;
             const upper = prop.toUpperCase();
             // Для wrap-свойств (hue) используем CW/CCW, для остальных UP/DOWN
             const upLabel   = cfg.wrap ? `${upper}_CW`   : `${upper}_UP`;

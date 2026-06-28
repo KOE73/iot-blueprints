@@ -3,32 +3,64 @@
  * Класс управления устройством Yeelight для ioBroker.
  * Оркестрирует сетевой слой, парсинг состояний и отправку команд.
  *
- * Зависимости (загружаются в global scope ioBroker или через require):
- *   - YeelightNet        (YeelightNet.js)
- *   - buildTxMap         (YeelightCommands.js)
- *   - parseFlowParams, parseFlowParamsForStartCf  (YeelightFlowParser.js)
- *   - clampInt, intToRgb, rgbToInt, normalizeBoolStrict,
- *     boolToYeelightPower, coerceValue             (YeelightUtils.js)
+ * Стандартная интеграция: класс получает экземпляр адаптера ioBroker и работает
+ * через его API (setObjectNotExistsAsync / setStateAsync / getStateAsync / log).
+ * Никаких глобальных шимов. Подписки на изменения состояний обрабатывает main.js
+ * в onStateChange и вызывает device.runCommand().
  */
-const _log = (typeof global !== 'undefined' && typeof global.log === 'function') ? global.log : console.log;
+
+// Dual-mode dependency wiring: require in Node/ioBroker; fall back to script-scope
+// globals in the browser panel.
+let YeelightNet, buildTxMap, parseFlowParams, parseFlowParamsForStartCf;
+let clampInt, intToRgb, rgbToInt, normalizeBoolStrict, boolToYeelightPower, coerceValue;
+if (typeof require === 'function') {
+    YeelightNet = require('./YeelightNet');
+    ({ buildTxMap } = require('./YeelightCommands'));
+    ({ parseFlowParams, parseFlowParamsForStartCf } = require('./YeelightFlowParser'));
+    ({ clampInt, intToRgb, rgbToInt, normalizeBoolStrict, boolToYeelightPower, coerceValue } = require('./YeelightUtils'));
+} else {
+    const g = (typeof globalThis !== 'undefined') ? globalThis : this;
+    YeelightNet = g.YeelightNet; buildTxMap = g.buildTxMap;
+    parseFlowParams = g.parseFlowParams; parseFlowParamsForStartCf = g.parseFlowParamsForStartCf;
+    clampInt = g.clampInt; intToRgb = g.intToRgb; rgbToInt = g.rgbToInt;
+    normalizeBoolStrict = g.normalizeBoolStrict; boolToYeelightPower = g.boolToYeelightPower; coerceValue = g.coerceValue;
+}
+
+/** Sanitize a value into a safe ioBroker object-id segment. */
+function safeSegment(value) {
+    return String(value || 'device')
+        .trim()
+        .replace(/[^\w\-]/g, '_')
+        .replace(/_+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'device';
+}
 
 class YeelightDevice {
-    constructor(host, baseName, port = 55443) {
-        // --- Настройки ---
-        this.HOST = host;
-        this.PORT = port;
-        this.BASE = baseName;
+    /**
+     * @param {object} adapter  ioBroker adapter instance (this).
+     * @param {object} dev      device config: { id, ip, port, name, model, caps }.
+     */
+    constructor(adapter, dev) {
+        this.adapter = adapter;
+        this.HOST = dev.ip;
+        this.PORT = dev.port || 55443;
+        this.NAME = dev.name || dev.model || dev.ip;
 
+        // Stable object id: derive from the device id, fall back to ip. Never the name.
+        this.ID = dev.id || '';
+        this.model = dev.model || '';
+        this.caps = (dev.caps && typeof dev.caps === 'object') ? dev.caps : {};
+        const segment = safeSegment(this.ID || this.HOST);
+        this.BASE = `${adapter.namespace}.${segment}`;
+
+        // --- Настройки ---
         this.YEELIGHT_EFFECT = 'smooth';
         this.YEELIGHT_DURATION_MS = 300;
         this.HSV_DEFAULT_SAT = 100;
         this.HSV_DEFAULT_HUE = 0;
-        this.LOG_RAW = true;
         this.COERCE_NUMBERS = true;
 
         // --- Incremental control config ---
-        // wrap: true = циклический (hue 359+1→0), false = clamp (bright 100+1→100)
-        // companion: для HSV — при изменении hue нужно знать sat и наоборот
         this.INCREMENTS = {
             bright: { step: 10, min: 1, max: 100, wrap: false, method: 'set_bright' },
             ct: { step: 200, min: 2700, max: 6500, wrap: false, method: 'set_ct_abx' },
@@ -40,18 +72,9 @@ class YeelightDevice {
         this.cmdId = 1;
         this.lastFlowStepsCount = 0;
 
-        // --- Capabilities from discovery (YeelightCapabilities.js) ---
-        // global.discoveredDevices is populated by panel-server.js before Run.js is loaded.
-        // In ioBroker (no discovery) caps = {} → all commands / all props included.
-        const _disc = (typeof global !== 'undefined' && global.discoveredDevices) ? global.discoveredDevices[host] : null;
-        this.caps = (_disc && _disc.caps) || {};
-        this.model = (_disc && _disc.model) || '';
-        this.ID = (_disc && _disc.id) || '';
-        if (_disc) this.logInfo(`Model: ${this.model}  ID: ${this.ID}  caps: ${JSON.stringify(this.caps)}`);
+        this.logInfo(`Model: ${this.model}  ID: ${this.ID}  caps: ${JSON.stringify(this.caps)}`);
 
-        // --- Dynamic GET_PROP_KEYS based on caps ---
         this.GET_PROP_KEYS = this._buildGetPropKeys();
-
         this.BOOL_PROPS = new Set(['power', 'main_power', 'bg_power']);
 
         this.PROP_META = {
@@ -67,7 +90,6 @@ class YeelightDevice {
             bg_lmode: { type: 'number', role: 'state' },
             nl_br: { type: 'number', role: 'level.dimmer' },
             name: { type: 'string', role: 'info.name' },
-
             delayoff: { type: 'number', role: 'level.timer' },
             music_on: { type: 'boolean', role: 'switch' },
             scene: { type: 'string', role: 'text' },
@@ -79,7 +101,6 @@ class YeelightDevice {
             bg_adjust_color: { type: 'number', role: 'state' },
         };
 
-        // --- Filtered command map (YeelightCommands.js) ---
         this.TX_MAP = buildTxMap(this, this.caps);
 
         this.logInfo('Init net');
@@ -87,6 +108,12 @@ class YeelightDevice {
             onLine: line => this.handleLine(line),
             onStatus: (status, msg) => this.onNetStatus(status, msg),
             interval: 150,
+            // Low-level protocol chatter goes to debug; only warn/error surface higher.
+            log: (msg, level) => {
+                if (level === 'error') this.adapter.log.error(msg);
+                else if (level === 'warn') this.adapter.log.warn(msg);
+                else this.adapter.log.debug(msg);
+            },
         });
 
         this.logInfo('Init all');
@@ -103,7 +130,6 @@ class YeelightDevice {
         if (all || caps.hasBG) keys.push('bg_power', 'bg_bright', 'bg_lmode');
         if (all || caps.hasBGRGB) keys.push('bg_rgb');
         if (all || caps.hasBGCT) keys.push('bg_ct');
-        // nl_br (nightlight brightness) - include if flow/night supported or all
         if (all || caps.hasFlow) keys.push('nl_br');
         if (all || caps.hasCron) keys.push('delayoff');
         if (all || caps.hasMusic) keys.push('music_on');
@@ -115,13 +141,16 @@ class YeelightDevice {
     // -------------------------------------------------------------------------
 
     init() {
-        this.ensureState(`${this.BASE}._connected`, { name: 'connected', type: 'number' });
-        this.ensureState(`${this.BASE}._last_error`, { name: 'last_error', type: 'string' });
-        this.logDebug('initButtons...');
+        // Named device node with a stable id; display name comes from common.name.
+        this.adapter.setObjectNotExists(this.BASE, {
+            type: 'device',
+            common: { name: this.NAME },
+            native: { ip: this.HOST, id: this.ID, model: this.model },
+        });
+
+        this.ensureState(`${this.BASE}._connected`, { name: 'connected', type: 'number', role: 'indicator.connected', write: false });
+        this.ensureState(`${this.BASE}._last_error`, { name: 'last_error', type: 'string', role: 'text', write: false });
         this.initButtons();
-        this.logDebug('initSubscriptions...');
-        this.initSubscriptions();
-        this.logDebug('yNet.connect...');
         this.yNet.connect();
     }
 
@@ -136,6 +165,7 @@ class YeelightDevice {
     onNetStatus(status, msg) {
         this.logInfo(`onNetStatus status=${status} msg=${msg}`);
         this.safeSetState('_connected', status);
+        this.adapter.reportDeviceConnection(this.HOST, status === 1);
         if (status === 1) {
             this.syncYeelightProps();
             this.safeSetState('_last_error', 'OK');
@@ -145,7 +175,6 @@ class YeelightDevice {
     }
 
     syncYeelightProps() {
-        this.logDebug('Syncing props. send get_prop...');
         this.sendYeelight('get_prop', this.GET_PROP_KEYS);
     }
 
@@ -160,7 +189,6 @@ class YeelightDevice {
     handleLine(line) {
         const raw = line.trim();
         if (!raw) return;
-        this.logDebug(`RAW ${raw}`);
 
         let msg;
         try { msg = JSON.parse(raw); } catch (e) { return; }
@@ -177,14 +205,12 @@ class YeelightDevice {
     }
 
     tryParseGetPropResult(msg) {
-        this.logDebug(`tryParseGetPropResult ${JSON.stringify(msg)}`);
         if (!msg.result || !Array.isArray(msg.result) || msg.result.length !== this.GET_PROP_KEYS.length) {
             return false;
         }
         msg.result.forEach((val, index) => {
             const key = this.GET_PROP_KEYS[index];
             if (key) this.processIncomingProp(key, val);
-            this.logDebug(`tryParseGetPropResult key:val=${key}:${val}`);
         });
         return true;
     }
@@ -201,7 +227,7 @@ class YeelightDevice {
                 this.safeSetState('flow.steps_json', parsed.steps);
                 this.safeSetState('flow.parse_error', null);
                 const newCount = parsed.steps.length;
-                for (let i = 0; i < newCount; i++)                  this.writeFlowStep(i, parsed.steps[i]);
+                for (let i = 0; i < newCount; i++) this.writeFlowStep(i, parsed.steps[i]);
                 for (let i = newCount; i < this.lastFlowStepsCount; i++) this.writeFlowStep(i, null);
                 this.lastFlowStepsCount = newCount;
                 this.safeSetState('flow.steps_count', newCount);
@@ -224,20 +250,25 @@ class YeelightDevice {
     }
 
     // -------------------------------------------------------------------------
-    // ioBroker state helpers
+    // ioBroker state helpers (через adapter)
     // -------------------------------------------------------------------------
 
     ensureState(id, common) {
-        createState(id, common?.def ?? null, {
-            name: common?.name ?? id,
-            type: common?.type ?? 'mixed',
-            role: common?.role ?? 'state',
-            read: true,
-            write: true,
+        return this.adapter.setObjectNotExistsAsync(id, {
+            type: 'state',
+            common: {
+                name: common.name ?? id,
+                type: common.type ?? 'mixed',
+                role: common.role ?? 'state',
+                read: common.read !== false,
+                write: common.write !== false,
+                def: common.def ?? null,
+            },
+            native: {},
         });
     }
 
-    safeSetState(stateId, value) {
+    async safeSetState(stateId, value) {
         const id = `${this.BASE}.${stateId}`.replace(/[^\w.\-]/g, '_');
         let v = this.normalizeProp(stateId, value);
         if (v !== null && typeof v === 'object') v = JSON.stringify(v);
@@ -245,12 +276,16 @@ class YeelightDevice {
         const meta = this.PROP_META[stateId] || {};
         const t = meta.type ?? (typeof v === 'boolean' ? 'boolean' : typeof v === 'number' ? 'number' : 'string');
 
-        this.ensureState(id, { name: id, type: t, role: meta.role ?? 'state' });
         try {
-            setState(id, v, true);
+            await this.ensureState(id, { name: id, type: t, role: meta.role ?? 'state' });
+            await this.adapter.setStateAsync(id, v, true);
         } catch (e) {
             this.logError(`setState failed for ${id}: ${e.message}`);
         }
+    }
+
+    getStateAsync(id) {
+        return this.adapter.getStateAsync(id);
     }
 
     // -------------------------------------------------------------------------
@@ -261,8 +296,6 @@ class YeelightDevice {
     normalizeProp(stateId, v) { return this.BOOL_PROPS.has(stateId) ? normalizeBoolStrict(v) : v; }
     clampInt(v, min, max) { return clampInt(v, min, max); }
     boolToYeelightPower(v) { return boolToYeelightPower(v); }
-
-    // Delegated from YeelightFlowParser.js
     parseFlowParamsForStartCf(v) { return parseFlowParamsForStartCf(v); }
 
     // -------------------------------------------------------------------------
@@ -285,55 +318,24 @@ class YeelightDevice {
     // RGB по компонентам
     // -------------------------------------------------------------------------
 
-    sendBgRgbFromComponents() {
-        getState(`${this.BASE}.bg_r`, (e1, sr) => {
-            getState(`${this.BASE}.bg_g`, (e2, sg) => {
-                getState(`${this.BASE}.bg_b`, (e3, sb) => {
-                    if (!sr || !sg || !sb) return;
-                    this.sendYeelight('bg_set_rgb', [rgbToInt(sr.val, sg.val, sb.val), this.YEELIGHT_EFFECT, this.YEELIGHT_DURATION_MS]);
-                });
-            });
-        });
+    async sendBgRgbFromComponents() {
+        const sr = await this.getStateAsync(`${this.BASE}.bg_r`);
+        const sg = await this.getStateAsync(`${this.BASE}.bg_g`);
+        const sb = await this.getStateAsync(`${this.BASE}.bg_b`);
+        if (!sr || !sg || !sb) return;
+        this.sendYeelight('bg_set_rgb', [rgbToInt(sr.val, sg.val, sb.val), this.YEELIGHT_EFFECT, this.YEELIGHT_DURATION_MS]);
     }
 
     // -------------------------------------------------------------------------
-    // Подписки и кнопки
+    // Кнопки
     // -------------------------------------------------------------------------
-
-    initSubscriptions() {
-        const pattern = new RegExp(`^${this.BASE.replace(/\./g, '\\.')}\\.[^\\.]+$`);
-        this.logInfo(`initSubscriptions pattern=${pattern}`);
-        on({ id: pattern, ack: false, change: 'ne' }, async obj => {
-            const stateName = obj.id.slice(this.BASE.length + 1);
-            this.logDebug(`On**** ${stateName}`);
-            const builder = this.TX_MAP[stateName];
-            if (!builder) return;
-            this.logDebug(`On**** builder exists ${JSON.stringify(builder)}`);
-
-            try {
-                if (builder.isButton) {
-                    if (obj.state.val === true) {
-                        try { builder.jsMethod && builder.jsMethod(); }
-                        finally { setState(obj.id, false, true); }
-                    }
-                    return;
-                }
-                const cmd = await builder(obj.state.val);
-                if (!cmd) return;
-                if (cmd.method) this.sendYeelight(cmd.method, cmd.params);
-                else if (cmd.jsMethod) cmd.jsMethod();
-            } catch (e) {
-                this.logWarn(`Subscription error for ${stateName}: ${e.message}`);
-            }
-        });
-    }
 
     initButtons() {
         Object.entries(this.TX_MAP).forEach(([key, cfg]) => {
             if (!cfg || !cfg.isButton) return;
             const id = `${this.BASE}.${key}`;
-            this.ensureState(id, { name: cfg.title, type: 'boolean', role: 'button.mode', read: false, write: true, def: false });
-            setState(id, false, true);
+            this.ensureState(id, { name: cfg.title, type: 'boolean', role: 'button', read: false, write: true, def: false })
+                .then(() => this.adapter.setState(id, false, true));
         });
     }
 
@@ -341,10 +343,6 @@ class YeelightDevice {
     // Команды питания
     // -------------------------------------------------------------------------
 
-    /**
-     * @param {'on'|'off'|boolean|0|1} power
-     * @param {number|null} [mode]  0=normal,1=CT,2=RGB,3=HSV,4=flow,5=night
-     */
     yeelightSetPower(power, mode = null, effect = this.YEELIGHT_EFFECT, duration = this.YEELIGHT_DURATION_MS) {
         const params = [boolToYeelightPower(power), effect, duration];
         if (mode !== null) params.push(clampInt(mode, 0, 5));
@@ -377,16 +375,11 @@ class YeelightDevice {
     // Инкрементальное управление (adjustProp)
     // -------------------------------------------------------------------------
 
-    /**
-     * Универсальный инкремент/декремент любого свойства из this.INCREMENTS.
-     * @param {string} prop       — имя свойства ('bright', 'hue', 'ct', ...)
-     * @param {number} direction  — +1 (увеличить) или -1 (уменьшить)
-     */
     async adjustProp(prop, direction) {
         const cfg = this.INCREMENTS[prop];
         if (!cfg) { this.logWarn(`adjustProp: unknown prop "${prop}"`); return; }
 
-        const state = await getStateAsync(`${this.BASE}.${prop}`);
+        const state = await this.getStateAsync(`${this.BASE}.${prop}`);
         let current = (state?.val !== null && state?.val !== undefined) ? Number(state.val) : cfg.min;
         let next = current + cfg.step * direction;
 
@@ -398,15 +391,12 @@ class YeelightDevice {
         }
         if (next === null) return;
 
-        // Для HSV: нужно читать companion-значение (sat при изменении hue и наоборот)
         if (cfg.companion) {
-            const compState = await getStateAsync(`${this.BASE}.${cfg.companion}`);
+            const compState = await this.getStateAsync(`${this.BASE}.${cfg.companion}`);
             const comp = compState?.val !== null ? clampInt(compState.val, cfg.companionMin, cfg.companionMax) : cfg.companionDefault;
             if (cfg.companionFirst) {
-                // sat изменяется — params: [hue, sat, effect, duration]
                 this.sendYeelight(cfg.method, [comp, next, this.YEELIGHT_EFFECT, this.YEELIGHT_DURATION_MS]);
             } else {
-                // hue изменяется — params: [hue, sat, effect, duration]
                 this.sendYeelight(cfg.method, [next, comp, this.YEELIGHT_EFFECT, this.YEELIGHT_DURATION_MS]);
             }
         } else {
@@ -417,13 +407,13 @@ class YeelightDevice {
     }
 
     // -------------------------------------------------------------------------
-    // Логирование
+    // Логирование (через adapter.log)
     // -------------------------------------------------------------------------
 
-    logDebug(msg) { if (this.LOG_RAW) _log(`[YeelightDevice ${this.HOST}] ${msg}`, 'info'); }
-    logInfo(msg) { _log(`[YeelightDevice ${this.HOST}] ${msg}`, 'info'); }
-    logWarn(msg) { _log(`[YeelightDevice ${this.HOST}] ${msg}`, 'warn'); }
-    logError(msg) { _log(`[YeelightDevice ${this.HOST}] ${msg}`, 'error'); }
+    logDebug(msg) { this.adapter.log.debug(`[${this.HOST}] ${msg}`); }
+    logInfo(msg) { this.adapter.log.info(`[${this.HOST}] ${msg}`); }
+    logWarn(msg) { this.adapter.log.warn(`[${this.HOST}] ${msg}`); }
+    logError(msg) { this.adapter.log.error(`[${this.HOST}] ${msg}`); }
 }
 
 if (typeof module !== 'undefined') {

@@ -1,8 +1,16 @@
 {
   "common": {
     "name": "yeelight-lan-direct",
-    "version": "0.1.4",
+    "version": "0.3.0",
     "news": {
+      "0.3.0": {
+        "en": "Standard ioBroker integration: JSON-Config admin (reliable save), native onStateChange command routing, stable id-based object ids, info.connection indicator, adapter-injected core (no global shims)",
+        "ru": "Стандартная интеграция ioBroker: админка на JSON-Config (надёжное сохранение), маршрутизация команд через onStateChange, стабильные id-объекты, индикатор info.connection, ядро через adapter без глобальных шимов"
+      },
+      "0.2.0": {
+        "en": "Redesigned admin UI (split discovery/manual add, capability-aware per-device remote), persisted device caps, fixed command queue draining on connect and object-form state subscriptions",
+        "ru": "Переработан интерфейс настроек (раздельные поиск/ручное добавление, пульт по возможностям лампы), caps устройства сохраняются, исправлены дренаж очереди команд при подключении и подписки на состояния"
+      },
       "0.1.3": {
         "en": "Enabled messagebox in io-package.json for sendTo support",
         "ru": "Включен messagebox: true для поддержки sendTo из настроек"
@@ -43,7 +51,9 @@
     "type": "lighting",
     "mode": "daemon",
     "messagebox": true,
-    "materialize": true,
+    "adminUI": {
+      "config": "json"
+    },
     "compact": true,
     "preserveSettings": ["devices"],
     "dependencies": [
